@@ -1,0 +1,17 @@
+User-agent: *
+Disallow: /face-a-face/*
+Disallow: /videos/all?seasonName=*
+Disallow: /videos/all?weekName=*
+Disallow: /videos/all?clubsName=*
+Disallow: /videos/all?rugbymenName=*
+Disallow: /videos/replay-match?seasonName=*
+Disallow: /videos/replay-match?weekName=*
+Disallow: /videos/replay-match?clubsName=*
+Disallow: /videos/resume-match?seasonName=*
+Disallow: /videos/resume-match?weekName=*
+Disallow: /videos/resume-match?clubsName=*
+Disallow: /videos/resume-match?rugbymenName=*
+Disallow: /recherche?q=*
+Disallow: /inscription*
+Disallow: /connexion*
+Disallow: /social/*

@@ -1,0 +1,6 @@
+pandas==2.3.3
+numpy==2.3.5
+requests==2.32.5
+beautifulsoup4==4.14.2
+selenium==4.38.0
+webdriver-manager==4.0.2
