@@ -20,6 +20,16 @@ including the 70 matches_stats_final.csv drops (see
 dropped_matches_log.csv) -- the left join on the 870-row spine
 naturally discards those extra rows.
 
+A separate, single-column merge (not part of the loop above, since
+matches_list.csv also carries season/round/home_team/away_team --
+columns already on the running dataframe by this point -- and merging
+the whole file would collide on all of them) pulls in just
+`is_playoff` from data/processed/matches_list.csv (940 rows,
+match_id is unique). validate="one_to_one" enforces that match_id is
+also unique on the running-dataframe side at merge time. Verified in
+Step 3 that is_playoff==1 marks exactly the 22 round>=27 matches in
+the 870-row spine, row for row.
+
 Column collisions: european_congestion.csv, standings_features.csv,
 and players_away.csv each carry their own copy of season/round/
 home_team/away_team (all three, not just european_congestion.csv --
@@ -39,13 +49,19 @@ duplicate of the processed one), and any *_raw.csv / *_incomplete.csv
 Read-only on every input. Writes data/final/top14_complete.csv only
 if every Step 3 verification passes.
 
-Leakage exclusion: home_score, away_score, home_tries, away_tries,
-home_bonus_points, away_bonus_points, home_penalties_scored, and
-away_penalties_scored are literal arithmetic components of the match's
-own final score, so they are dropped right after result/score_diff are
-derived from them -- keeping them would let a model decode the outcome
-instead of predicting it. home_penalties_conceded/away_penalties_conceded
-are deliberately KEPT: a discipline indicator, not a score component.
+Leakage exclusion: home_bonus_points, away_bonus_points,
+home_penalties_scored, and away_penalties_scored are dropped right
+after result/score_diff are derived -- keeping them would let a model
+decode the outcome instead of predicting it. home_penalties_conceded/
+away_penalties_conceded are deliberately KEPT: a discipline indicator,
+not a score component.
+
+home_score, away_score, home_tries, and away_tries are KEPT (as of
+2026-10) as raw match-level data, not as features of the match they
+describe -- the ML phase will use them only to build rolling averages
+over a team's PREVIOUS matches (the same leakage-safe pattern already
+used for home_form/away_form). They must never be used as a feature
+of the current match itself.
 """
 
 import sys
@@ -53,11 +69,10 @@ import sys
 import pandas as pd
 
 SPINE_PATH = "data/processed/matches_stats_final.csv"
+PLAYOFF_SOURCE_PATH = "data/processed/matches_list.csv"
 OUTPUT_PATH = "data/final/top14_complete.csv"
 
 LEAKAGE_COLUMNS = [
-    "home_score", "away_score",
-    "home_tries", "away_tries",
     "home_bonus_points", "away_bonus_points",
     "home_penalties_scored", "away_penalties_scored",
 ]
@@ -173,6 +188,25 @@ def assemble_final_dataset():
         if xy_cols:
             stop(f"merge with {name} produced suffixed columns (unresolved collision): {xy_cols}")
 
+    print("\n--- merging is_playoff (matches_list.csv) ---")
+    playoff_source = pd.read_csv(PLAYOFF_SOURCE_PATH)[["match_id", "is_playoff"]]
+
+    before = len(running)
+    running = running.merge(playoff_source, on="match_id", how="left", validate="one_to_one")
+    after = len(running)
+
+    print(f"  row count after merge: {after}")
+    if after != before:
+        stop(f"row count changed after merging is_playoff: {before} -> {after}.")
+
+    n_missing_playoff = int(running["is_playoff"].isna().sum())
+    print(f"  is_playoff NaN count: {n_missing_playoff}")
+    if n_missing_playoff > 0:
+        bad = running.loc[running["is_playoff"].isna(), ["match_id", "round"]]
+        stop(f"{n_missing_playoff} match(es) got no is_playoff value from matches_list.csv "
+             f"-- every spine match_id must exist there. Affected match_id/round:\n"
+             f"{bad.to_string(index=False)}")
+
     print("\n" + "=" * 90)
     print("STEP 3 -- Verification")
     print("=" * 90)
@@ -221,6 +255,15 @@ def assemble_final_dataset():
     # flag -- but the spine's raw match-stat NaNs (if any) aren't in scope here
     # since Step 3 only asks about the merged-in feature columns.
 
+    print("\n(c2) is_playoff vs round>=27 agreement")
+    mismatch = running[(running["is_playoff"] == 1) != (running["round"] >= 27)]
+    print(f"  is_playoff==1 count: {int((running['is_playoff'] == 1).sum())}")
+    print(f"  round>=27 count:     {int((running['round'] >= 27).sum())}")
+    print(f"  mismatching rows: {len(mismatch)}")
+    if len(mismatch) > 0:
+        stop(f"is_playoff disagrees with round>=27 on {len(mismatch)} row(s):\n"
+             f"{mismatch[['match_id', 'round', 'is_playoff']].to_string(index=False)}")
+
     print("\n(d) final column list")
     print(f"  total columns: {len(running.columns)}")
     for c in running.columns:
@@ -251,6 +294,16 @@ def assemble_final_dataset():
     if running["score_diff"].abs().max() > 100:
         print("  WARNING: score_diff magnitude exceeds 100 -- implausible for a rugby "
               "match, investigate before trusting this dataset.")
+
+    print("\n(g) raw tries/score sanity")
+    tries_diff = running["home_tries"] - running["away_tries"]
+    corr = tries_diff.corr(running["score_diff"])
+    print(f"  correlation(home_tries - away_tries, score_diff) = {corr:.4f}")
+
+    score_diff_matches = (running["score_diff"] == running["home_score"] - running["away_score"]).all()
+    print(f"  score_diff == home_score - away_score on all rows: {score_diff_matches}")
+    if not score_diff_matches:
+        stop("score_diff does not equal home_score - away_score on every row.")
 
     print("\n" + "=" * 90)
     print("All Step 3 checks passed.")

@@ -32,6 +32,114 @@ SEASONS = [
 TRANSLATIONS = {
 }
 
+# Shared random seed for every model that has genuine randomness (future
+# ensembles). logreg's default lbfgs solver is deterministic for this
+# problem, so this has near-zero practical effect there -- kept anyway for
+# reproducibility and to establish the pattern before the randomized
+# models (random forests etc.) that actually need it.
+RANDOM_STATE = 42
+
+# Expanding-window evaluation folds (src/analysis/evaluate_models.py):
+# train on every season strictly before the test season, one test season
+# per fold, moving forward one season at a time. 2025-2026 is deliberately
+# not named in any fold yet (decision pending on a final run) -- adding a
+# 4th fold later is one more dict appended to this list.
+EXPANDING_WINDOW_FOLDS = [
+    {"train_seasons": ["2021-2022"], "test_season": "2022-2023"},
+    {"train_seasons": ["2021-2022", "2022-2023"], "test_season": "2023-2024"},
+    {"train_seasons": ["2021-2022", "2022-2023", "2023-2024"], "test_season": "2024-2025"},
+]
+
+# Rolling-feature window size, used by src/analysis/build_rolling_features.py.
+# Same shape as calculate_standings.py's FORM_WINDOW (last up to N matches,
+# strictly before the match, same season only) but intentionally a separate
+# constant -- not shared/refactored with FORM_WINDOW, which stays local to
+# calculate_standings.py.
+ROLLING_WINDOW = 5
+
+# The 25 rolling-stat suffixes, matching build_rolling_features.py's actual
+# output column names (home_roll_<stat> / away_roll_<stat> in
+# top14_features.csv) -- NOT independently re-derived here, since
+# build_rolling_features.py stays untouched: FEATURES_A below is generated
+# from this single list rather than retyped, and a guard test in
+# src/analysis/feature_sets.py confirms every resulting name actually
+# exists in top14_features.csv, keeping this list honest against the
+# rolling module without importing from it.
+#
+# One name is non-obvious: the rolling module's internal source column is
+# called "win" (1 = this team won), but its OUTPUT column is
+# "roll_win_rate", not "roll_win" -- confirmed against the real file. Listed
+# here as "win_rate" for that reason.
+ROLL_STATS = [
+    "territory", "possession_own_half", "possession_opponent_half",
+    "possession_opponent_22", "lineouts_opponents_won", "knockons",
+    "penalties_conceded", "yellow_cards", "red_cards", "tackles_made",
+    "tackles_off_made", "kicks", "passes", "line_breaks", "offloads",
+    "turnovers", "tries", "points_scored", "points_conceded",
+    "scrum_win_rate", "scrum_reset_rate", "lineout_win_rate",
+    "tackle_success_rate", "margin", "win_rate",
+]
+
+# Feature set A -- "team performance": rolling stats (both sides), form,
+# league position. Nothing here describes the match being predicted --
+# every column is about what each team did/was BEFORE this match.
+FEATURES_A = (
+    [f"home_roll_{stat}" for stat in ROLL_STATS]
+    + [f"away_roll_{stat}" for stat in ROLL_STATS]
+    + ["home_form", "away_form", "home_position", "away_position"]
+)
+
+# Feature set B -- A + context: fixture congestion, travel, league stakes,
+# venue, weather, playoff flag. Known before kickoff, describes the
+# circumstances of the match, not the match's own outcome.
+FEATURES_B = FEATURES_A + [
+    "home_euro_congestion", "away_euro_congestion",
+    "home_travel_distance_km", "away_travel_distance_km",
+    "home_has_stakes", "away_has_stakes",
+    "is_neutral_venue",
+    "temperature", "humidity", "wind_speed", "precipitation",
+    "cloud_cover", "is_day",
+    "is_playoff",
+]
+
+# Feature set C -- B + absence: the international call-up absence
+# coefficient, the thesis's core novel feature.
+FEATURES_C = FEATURES_B + ["home_absence_coefficient", "away_absence_coefficient"]
+
+# Raw per-match statistic names (the 23 NOT folded into score_diff/tries,
+# which are excluded by name below instead) -- these describe the match
+# being predicted, so they are never a feature, only ever rolled into
+# FEATURES_A's roll_ averages of PREVIOUS matches.
+_RAW_STAT_NAMES = [
+    "kicks", "knockons", "line_breaks", "lineouts_opponents_won",
+    "lineouts_own_won", "lineouts_played", "offloads", "passes",
+    "penalties_conceded", "possession_opponent_22",
+    "possession_opponent_half", "possession_own_half", "red_cards",
+    "scrums_lost", "scrums_played", "scrums_reset", "scrums_won",
+    "tackles_made", "tackles_missed", "tackles_off_made", "territory",
+    "turnovers", "yellow_cards",
+]
+
+# Every column of top14_features.csv that is NOT in FEATURES_C: match
+# identifiers/dates, the target-adjacent columns (result, score_diff,
+# scores, tries), rain, and every home_/away_ raw match statistic (the
+# current match's own numbers, never a feature of that same match -- see
+# FEATURES_A's roll_ columns for the leakage-safe version of these).
+# Confirmed (2026-10): set(FEATURES_C) | set(FEATURES_EXCLUDED) is exactly
+# the 130 columns of top14_features.csv, with no overlap and nothing left
+# over.
+FEATURES_EXCLUDED = (
+    [
+        "match_id", "match_date", "match_time", "season", "round",
+        "home_team", "away_team",
+        "result", "score_diff",
+        "home_score", "away_score", "home_tries", "away_tries",
+        "rain",
+    ]
+    + [f"home_{stat}" for stat in _RAW_STAT_NAMES]
+    + [f"away_{stat}" for stat in _RAW_STAT_NAMES]
+)
+
 # Match_ids individually verified (by a human, against the live site) to
 # have no stats published at all. This is NOT inferred from season/round
 # proximity — a match sitting inside a range where other matches are dead

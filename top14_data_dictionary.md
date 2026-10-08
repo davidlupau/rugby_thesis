@@ -1,8 +1,10 @@
 # top14_complete.csv — Data Dictionary
 
-870 matches × 75 features, produced by `assemble_final_dataset.py`. Ordered alphabetically by column name.
+870 matches × 80 features, produced by `assemble_final_dataset.py`. Ordered alphabetically by column name.
 
-> **Excluded as data leakage** (literal arithmetic components of the match's own score — see Methodology, "Data leakage exclusion"): `home_score`, `away_score`, `home_tries`, `away_tries`, `home_bonus_points`, `away_bonus_points`, `home_penalties_scored`, `away_penalties_scored`.
+> **Excluded as data leakage** (literal arithmetic components of the match's own score — see Methodology, "Data leakage exclusion"): `home_bonus_points`, `away_bonus_points`, `home_penalties_scored`, `away_penalties_scored`.
+>
+> **Kept as raw match data, not as a feature of the match itself**: `home_score`, `away_score`, `home_tries`, `away_tries`. These are retained only so the ML phase can build rolling averages of a team's *previous* matches from them (the same leakage-safe pattern as `home_form`/`away_form`) — they must never be used as a feature of the current match.
 
 | Feature | Type | Description | Source |
 |---|---|---|---|
@@ -24,6 +26,7 @@
 | `away_possession_opponent_half` | Float (%) | Share of match time the away team held possession in the home team's half. | LNR match statistics |
 | `away_possession_own_half` | Float (%) | Share of match time the away team held possession in its own half. | LNR match statistics |
 | `away_red_cards` | Integer (count) | Red cards received by the away team. | LNR match statistics |
+| `away_score` | Integer (points) | Away team's final match score. Raw match data, not a feature of this match — used only to build rolling averages of the away team's previous matches (see Methodology note above). | LNR match statistics |
 | `away_scrums_lost` | Integer (count) | Scrums lost by the away team on its own put-in. | LNR match statistics |
 | `away_scrums_played` | Integer (count) | Scrums contested on the away team's own put-in. | LNR match statistics |
 | `away_scrums_reset` | Integer (count) | Scrums reset (collapsed and re-set) on the away team's own put-in. | LNR match statistics |
@@ -33,6 +36,7 @@
 | `away_tackles_off_made` | Integer (count) | Offensive/dominant tackles made by the away team. | LNR match statistics |
 | `away_team` | Categorical (string) | Away team name. | LNR match statistics |
 | `away_territory` | Float (%) | Share of match time played in the home team's territory (away team's territorial dominance). | LNR match statistics |
+| `away_tries` | Integer (count) | Tries scored by the away team. Raw match data, not a feature of this match — used only to build rolling averages of the away team's previous matches (see Methodology note above). | LNR match statistics |
 | `away_travel_distance_km` | Float (km) | Straight-line (haversine) distance between the away team's registered home venue and the actual match venue. | calculate_travel.py |
 | `away_turnovers` | Integer (count) | Turnovers won by the away team. | LNR match statistics |
 | `away_yellow_cards` | Integer (count) | Yellow cards received by the away team. | LNR match statistics |
@@ -55,6 +59,7 @@
 | `home_possession_opponent_half` | Float (%) | Share of match time the home team held possession in the away team's half. | LNR match statistics |
 | `home_possession_own_half` | Float (%) | Share of match time the home team held possession in its own half. | LNR match statistics |
 | `home_red_cards` | Integer (count) | Red cards received by the home team. | LNR match statistics |
+| `home_score` | Integer (points) | Home team's final match score. Raw match data, not a feature of this match — used only to build rolling averages of the home team's previous matches (see Methodology note above). | LNR match statistics |
 | `home_scrums_lost` | Integer (count) | Scrums lost by the home team on its own put-in. | LNR match statistics |
 | `home_scrums_played` | Integer (count) | Scrums contested on the home team's own put-in. | LNR match statistics |
 | `home_scrums_reset` | Integer (count) | Scrums reset (collapsed and re-set) on the home team's own put-in. | LNR match statistics |
@@ -65,11 +70,13 @@
 | `home_team` | Categorical (string) | Home team name. | LNR match statistics |
 | `home_territory` | Float (%) | Share of match time played in the away team's territory (home team's territorial dominance). | LNR match statistics |
 | `home_travel_distance_km` | Float (km) | Straight-line (haversine) distance between the home team's registered home venue and the actual match venue. 0 for standard fixtures; non-zero for the 17 relocated matches and for semi-final/final rounds (neutral venue). | calculate_travel.py |
+| `home_tries` | Integer (count) | Tries scored by the home team. Raw match data, not a feature of this match — used only to build rolling averages of the home team's previous matches (see Methodology note above). | LNR match statistics |
 | `home_turnovers` | Integer (count) | Turnovers won by the home team. | LNR match statistics |
 | `home_yellow_cards` | Integer (count) | Yellow cards received by the home team. | LNR match statistics |
 | `humidity` | Integer (%) | Relative humidity at kickoff, at venue coordinates. | Open-Meteo Historical Weather API |
 | `is_day` | Boolean (0/1) | 1 if kickoff occurred during daylight hours. | Open-Meteo Historical Weather API |
 | `is_neutral_venue` | Boolean (0/1) | 1 only for semi-final and final matches (rounds 28–29), the only rounds where neither team plays at its own registered venue. | calculate_travel.py |
+| `is_playoff` | Boolean (0/1) | 1 for playoff/knockout matches (round ≥ 27: barrage, semi-final, final, accession). Confirmed to flag exactly the same 22 matches as `round >= 27` in this 870-row table. | matches_list.csv |
 | `match_date` | Date (YYYY-MM-DD) | Match date. | LNR match statistics |
 | `match_id` | Integer (unique identifier) | LNR's internal unique match identifier. Primary key for all merges in the pipeline. | LNR match statistics |
 | `match_time` | Time (HH:MM) | Kickoff time. | LNR match statistics |
@@ -77,7 +84,71 @@
 | `rain` | Float (mm) | Rain only (excludes snow) at kickoff. | Open-Meteo Historical Weather API |
 | `result` | Categorical (home_win / draw / away_win) | Match outcome. Derived from home_score − away_score; the target variable for classification. | assemble_final_dataset.py |
 | `round` | Integer (1–30) | Round number within the season. 1–26: regular season. 27: barrage. 28: semi-final. 29: final. 30: access/relegation match. | LNR match statistics |
-| `score_diff` | Integer | home_score minus away_score. Retained as the only score-derived value in the feature matrix; raw scores, tries, bonus points and scored penalties are excluded as data leakage (see Methodology, data leakage exclusion). | assemble_final_dataset.py |
+| `score_diff` | Integer | home_score minus away_score. Bonus points and scored penalties are excluded as data leakage; raw scores and tries are kept, but only as raw match data for building rolling averages of previous matches, never as a feature of this match (see Methodology, data leakage exclusion). | assemble_final_dataset.py |
 | `season` | Categorical (string, e.g. "2021-2022") | Top14 season. | LNR match statistics |
 | `temperature` | Float (°C) | Air temperature at 2m height, at kickoff, at venue coordinates. | Open-Meteo Historical Weather API |
 | `wind_speed` | Float (km/h) | Wind speed at 10m height, at kickoff. | Open-Meteo Historical Weather API |
+
+---
+
+# top14_features.csv — Additional Columns
+
+870 rows × 130 columns, produced by `src/analysis/build_rolling_features.py`. A **separate file** from `top14_complete.csv` — every column above is carried over unchanged, plus the 50 `roll_` columns below. `top14_complete.csv` itself is never modified; this file exists purely for ML-phase feature inspection (run standalone: `python3 -m src.analysis.build_rolling_features`).
+
+> **Rolling-feature rule** (same shape as `home_form`/`away_form`, but a separate, unshared constant — `ROLLING_WINDOW` in `src/constants.py`, not `FORM_WINDOW`): for every match, each team's own average over its last up to 5 matches, strictly before this one, same season only (resets every season). Round 1 (and any team's first-ever appearance in a season) is `NaN` — no imputation, no carry-over from the previous season. Rounds 2–5 use a partial window (2, 3, or 4 prior matches) rather than `NaN`. Ordered by `match_date` (tie-break `match_id`), **not** by round number — unlike form — because a handful of rescheduled matches have a round label that doesn't match chronological order; this file's ordering reflects what actually happened.
+>
+> These are raw-stat averages of **previous** matches only — never a statistic of the match being predicted.
+
+| Feature | Type | Description | Source |
+|---|---|---|---|
+| `away_roll_kicks` | Float | Rolling mean of kicks in play, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_knockons` | Float | Rolling mean of knock-ons committed, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_line_breaks` | Float | Rolling mean of line breaks made, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_lineout_win_rate` | Float | Rolling mean of the team's own per-match lineout win rate on its own throw (lineouts won / lineouts played; NaN for a match with 0 lineouts), over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_lineouts_opponents_won` | Float | Rolling mean of lineouts the team won on the opponent's throw, over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_margin` | Float | Rolling mean of the team's own points-scored-minus-points-conceded margin, over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_offloads` | Float | Rolling mean of offloads made, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_passes` | Float | Rolling mean of passes made, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_penalties_conceded` | Float | Rolling mean of penalties conceded, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_points_conceded` | Float | Rolling mean of points conceded (the opponent's score), over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_points_scored` | Float | Rolling mean of points scored, over the team's last up to 5 previous matches. Built from home_score/away_score (its own side), which are themselves raw match data on top14_complete.csv, never a feature of their own match. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_possession_opponent_22` | Float | Rolling mean of the team's own possession-in-opponent-22 % over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_possession_opponent_half` | Float | Rolling mean of the team's own possession-in-opponent-half % over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_possession_own_half` | Float | Rolling mean of the team's own possession-in-own-half % over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_red_cards` | Float | Rolling mean of red cards received, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_scrum_reset_rate` | Float | Rolling mean of the team's own per-match scrum reset rate (scrums reset / scrums played; NaN for a match with 0 scrums), over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_scrum_win_rate` | Float | Rolling mean of the team's own per-match scrum win rate (scrums won / scrums played; NaN for a match with 0 scrums, not imputed), over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_tackle_success_rate` | Float | Rolling mean of the team's own per-match tackle success rate (made / (made + missed)), over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_tackles_made` | Float | Rolling mean of tackles completed, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_tackles_off_made` | Float | Rolling mean of offensive/dominant tackles made, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_territory` | Float | Rolling mean of the team's own territory % over its last up to 5 previous matches (same season, strictly before this one). NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_tries` | Float | Rolling mean of tries scored, over the team's last up to 5 previous matches. Built from home_tries/away_tries, which are themselves raw match data on top14_complete.csv, never a feature of their own match. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_turnovers` | Float | Rolling mean of turnovers won, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_win_rate` | Float | Rolling mean of the team's own win indicator (1 = win, 0 = draw or loss), i.e. its win rate over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `away_roll_yellow_cards` | Float | Rolling mean of yellow cards received, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_kicks` | Float | Rolling mean of kicks in play, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_knockons` | Float | Rolling mean of knock-ons committed, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_line_breaks` | Float | Rolling mean of line breaks made, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_lineout_win_rate` | Float | Rolling mean of the team's own per-match lineout win rate on its own throw (lineouts won / lineouts played; NaN for a match with 0 lineouts), over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_lineouts_opponents_won` | Float | Rolling mean of lineouts the team won on the opponent's throw, over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_margin` | Float | Rolling mean of the team's own points-scored-minus-points-conceded margin, over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_offloads` | Float | Rolling mean of offloads made, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_passes` | Float | Rolling mean of passes made, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_penalties_conceded` | Float | Rolling mean of penalties conceded, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_points_conceded` | Float | Rolling mean of points conceded (the opponent's score), over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_points_scored` | Float | Rolling mean of points scored, over the team's last up to 5 previous matches. Built from home_score/away_score (its own side), which are themselves raw match data on top14_complete.csv, never a feature of their own match. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_possession_opponent_22` | Float | Rolling mean of the team's own possession-in-opponent-22 % over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_possession_opponent_half` | Float | Rolling mean of the team's own possession-in-opponent-half % over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_possession_own_half` | Float | Rolling mean of the team's own possession-in-own-half % over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_red_cards` | Float | Rolling mean of red cards received, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_scrum_reset_rate` | Float | Rolling mean of the team's own per-match scrum reset rate (scrums reset / scrums played; NaN for a match with 0 scrums), over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_scrum_win_rate` | Float | Rolling mean of the team's own per-match scrum win rate (scrums won / scrums played; NaN for a match with 0 scrums, not imputed), over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_tackle_success_rate` | Float | Rolling mean of the team's own per-match tackle success rate (made / (made + missed)), over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_tackles_made` | Float | Rolling mean of tackles completed, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_tackles_off_made` | Float | Rolling mean of offensive/dominant tackles made, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_territory` | Float | Rolling mean of the team's own territory % over its last up to 5 previous matches (same season, strictly before this one). NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_tries` | Float | Rolling mean of tries scored, over the team's last up to 5 previous matches. Built from home_tries/away_tries, which are themselves raw match data on top14_complete.csv, never a feature of their own match. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_turnovers` | Float | Rolling mean of turnovers won, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_win_rate` | Float | Rolling mean of the team's own win indicator (1 = win, 0 = draw or loss), i.e. its win rate over its last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+| `home_roll_yellow_cards` | Float | Rolling mean of yellow cards received, over the team's last up to 5 previous matches. NaN for a team's first-ever appearance in a season (no prior match to average). | build_rolling_features.py |
+
