@@ -22,12 +22,16 @@ build/
 .ipynb_checkpoints/
 *.ipynb_checkpoints
 
-# IDEs
-.idea/          # PyCharm
-.vscode/        # VS Code
-*.swp           # Vim
-*.swo           # Vim
-*.sublime-*     # Sublime Text
+# IDEs (gitignore has no end-of-line comments -- keep comments on their own line)
+# PyCharm
+.idea/
+# VS Code
+.vscode/
+# Vim
+*.swp
+*.swo
+# Sublime Text
+*.sublime-*
 
 # Virtual Environments
 venv/

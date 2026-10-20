@@ -14,7 +14,7 @@ WEATHER_PARAM = [
 # Scraping configuration
 SCRAPING_CONFIG = {
     'rate_limit_seconds': 2,  # Wait 2 seconds between requests (be respectful!)
-    'max_retries': 3,
+    'max_retries': 3,  # currently not used by any script; retries are done by src/collection/retry_scraping.py
     'timeout': 10,
     'user_agent': 'UniversityResearchBot/1.0 (BSc Thesis Project; david-patrick-philippe.lupau@iu-study.org)'
 }
@@ -41,14 +41,57 @@ RANDOM_STATE = 42
 
 # Expanding-window evaluation folds (src/analysis/evaluate_models.py):
 # train on every season strictly before the test season, one test season
-# per fold, moving forward one season at a time. 2025-2026 is deliberately
-# not named in any fold yet (decision pending on a final run) -- adding a
-# 4th fold later is one more dict appended to this list.
+# per fold, moving forward one season at a time. These folds only ever
+# test on the 4 training seasons -- 2025-2026 is the held-out test season
+# of FINAL_SPLIT below and is never named in any fold.
 EXPANDING_WINDOW_FOLDS = [
     {"train_seasons": ["2021-2022"], "test_season": "2022-2023"},
     {"train_seasons": ["2021-2022", "2022-2023"], "test_season": "2023-2024"},
     {"train_seasons": ["2021-2022", "2022-2023", "2023-2024"], "test_season": "2024-2025"},
 ]
+
+# Final train/test split (src/analysis/evaluate_models.py run_final_split):
+# split by SEASON, never at random -- train on the 4 earlier seasons, test
+# on the most recent one, 2025-2026. Before load_features() drops the
+# no-history matches (see DROPPED_MATCH_REASONS): train 688 matches (15
+# draws), test 182 (3 draws, 130 home wins).
+FINAL_SPLIT = {
+    "train_seasons": ["2021-2022", "2022-2023", "2023-2024", "2024-2025"],
+    "test_season": "2025-2026",
+}
+
+# Modelling rows of FINAL_SPLIT AFTER load_features() drops every match
+# with an empty feature (39 matches: 32 train, 7 test). Same for sets A, B
+# and C. Train: 656 matches, 14 draws, 495 home wins (75.5%). Test: 175
+# matches, 3 draws, 127 home wins (72.6%) -- so the always-home-win
+# baseline's test accuracy is 127/175.
+N_TRAIN_MATCHES = 656
+N_TRAIN_DRAWS = 14
+N_TRAIN_HOME_WINS = 495
+N_TEST_MATCHES = 175
+N_TEST_DRAWS = 3
+N_TEST_HOME_WINS = 127
+
+# Reason written to data/final/dropped_first_matches.csv for a match that
+# load_features() drops but that is NOT a first-of-season match (both
+# teams had already played that season, yet an empty feature remains).
+# Every such match needs an entry here -- feature_sets.py refuses to write
+# the record otherwise, so a new gap forces an explicit decision.
+FIRST_MATCH_REASON = "first match of season"
+DROPPED_MATCH_REASONS = {
+    # Montpellier's only earlier 2022-23 match (match_id 6, R1 at La
+    # Rochelle) has 0 scrums played in the source, so its scrum rates are
+    # 0/0 = empty, and a 1-match window has nothing else to average.
+    13: "no valid previous match: 0 scrums played in the team's only earlier match",
+}
+
+# Sensitivity switch, OFF by default. When True, load_features()
+# (src/analysis/feature_sets.py) drops the 18 draw rows from the modelling
+# rows -- AFTER the rolling features were built (top14_features.csv), so
+# every team's match history, and so every roll_ value, is unchanged.
+# Only meant for one footnote rerun of the best model without draws; the
+# main results always use False (draws kept, target 0).
+EXCLUDE_DRAWS_FROM_TARGET = False
 
 # Rolling-feature window size, used by src/analysis/build_rolling_features.py.
 # Same shape as calculate_standings.py's FORM_WINDOW (last up to N matches,

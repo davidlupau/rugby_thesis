@@ -35,10 +35,11 @@ slugs (not the "access(1)/QF(2)/SF(2)/F(1)" guess this started from):
 
 DATA-QUALITY ISSUE FOUND, RESOLVED VIA FALLBACK (not silently patched)
 ------------------------------------------------------------------------
-2022-2023 rounds 10-18 lose 62 round<=26 matches entirely from
-matches_stats_final.csv (60 in the well-documented rounds-11-18 gap +
-round 10's 4, from dropped_matches_log.csv's Rule A "missing_data"; plus
-2 more in 2023-2024 rounds 1-2). Every one of these 62 IS present with a
+62 round<=26 matches are missing entirely from matches_stats_final.csv
+(dropped_matches_log.csv's Rule A "missing_data"): 60 in 2022-2023 --
+56 in the well-documented rounds-11-18 gap + 4 of round 10's 7 (match_ids
+64, 65, 66, 68 and 71-126) -- plus 2 in 2023-2024 rounds 1-2 (match_ids
+10255, 10265). Every one of these 62 IS present with a
 real, non-null home_score/away_score in regular_season_stats.csv -- so
 score/played/won/drawn/lost/points_for/points_against are fully
 recoverable via fallback for standings purposes specifically. This does
@@ -73,9 +74,16 @@ recoverable from one of the two sources -- zero truly-unrecoverable rows.
 STEP 1 -- standings table (data/processed/standings_by_round.csv)
 ---------------------------------------------------------------------
 One row per (season, team, as_of_round), as_of_round running 1..27:
-    as_of_round N  = cumulative record using only matches with
-                      round < N in that season (never round N or later --
-                      this is the no-look-ahead guarantee).
+    as_of_round N  = cumulative record using only the regular-season
+                      matches that kicked off before the FIRST kickoff of
+                      round N in that season (src/processing/kickoffs.py)
+                      -- the no-look-ahead guarantee. Not "round < N": a
+                      postponed match keeps its round number but is played
+                      later (2025-26 R3 match 11325 on 8 Nov 2025, after
+                      rounds 4-9; 2021-22 R13 matches 9827-9830 in Feb
+                      2022, after rounds 14-17), and the old round rule
+                      counted it before it happened (changed 2026-10;
+                      checked by src/analysis/leakage_guards.py).
     as_of_round 1  = the pre-season state: every team 0 played / 0
                       points, ranked 1-14 by TEAM NAME ALPHABETICALLY.
                       This is an arbitrary, explicitly-documented
@@ -104,11 +112,12 @@ STEP 2 -- form (home_form / away_form)
 -----------------------------------------
 Average per-match points (identical points definition as STEP 1: base
 win/draw/loss + bonus) over a team's last up to 5 matches STRICTLY
-BEFORE this match, same season only -- form never bridges seasons
-(confirmed design decision: squad turnover between Top 14 seasons is
-substantial). Ordering is by ROUND NUMBER, the same leakage-safe
-convention calculate_players_away.py already uses (matches_list.csv
-carries no reliable kickoff dates for every match).
+BEFORE this match's round -- i.e. kicked off before the round's first
+kickoff, same rule as STEP 1 -- same season only. Form never bridges
+seasons (confirmed design decision: squad turnover between Top 14
+seasons is substantial). Ordered by kickoff (date + time from
+regular_season_stats.csv / playoff_stats.csv, every match has one),
+not by round number (changed 2026-10, see STEP 1).
 
 Cold start: rounds 2-5 use whatever matches have actually been played
 so far (a 1-, 2-, 3-, or 4-match partial window) rather than padding to
@@ -144,11 +153,13 @@ For each boundary (a, b) with b = a+1: the "opposite side" team for a
 given team is whichever of rank a / rank b is NOT this team's own
 current side of that line (i.e. the actual team sitting there right
 now, not a fixed points cutoff). gap = abs(this team's points -
-opposite-side team's points). rounds_remaining = 27 - round (matches
-from this one through round 26 inclusive). has_stakes = 1 if gap <=
-rounds_remaining * 5 for ANY of the four boundaries (5 = max points in
-a single match: 4 for a win + 1 try bonus; a losing bonus point cannot
-combine with a win), else 0.
+opposite-side team's points). remaining = 26 - played, per team, from
+the same date-cut table (a postponed match leaves a game in hand; when
+no match is outstanding this equals the old 27 - round). has_stakes = 1
+if gap <= max(this team's remaining, opposite team's remaining) * 5 for
+ANY of the four boundaries (5 = max points in a single match: 4 for a
+win + 1 try bonus; a losing bonus point cannot combine with a win),
+else 0.
 
 Because the Top 14 regular season is a balanced round-robin, every team
 has an IDENTICAL number of matches remaining at any given round -- this
@@ -208,6 +219,7 @@ Outputs (data/processed/):
 import numpy as np
 import pandas as pd
 
+from src.processing.kickoffs import load_kickoffs, round_cutoffs
 from src.utils import load_dataset, save_to_csv
 
 REGULAR_SEASON_LAST_ROUND = 26
@@ -255,14 +267,16 @@ def _defensive_bonus_only(season: str, home_score: float, away_score: float) -> 
     return home_bonus, away_bonus
 
 
-def _load_regular_season_results() -> pd.DataFrame:
+def _load_regular_season_results(write_log: bool = True) -> pd.DataFrame:
     """
     Every round<=26 match with match_id, season, round, home_team,
     away_team, home_score, away_score, home_bonus_points,
     away_bonus_points -- matches_stats_final.csv where present, falling
     back to regular_season_stats.csv (score real, defensive bonus
     recomputed, offensive bonus unknown-as-0) where it is not. Logs
-    every fallback row to standings_fallback_log.csv.
+    every fallback row to standings_fallback_log.csv (unless write_log is
+    False -- used by the guard tests, which must not write files). Adds
+    each match's kickoff (src/processing/kickoffs.py).
     """
     matches_list = load_dataset("processed", "matches_list.csv")
     stats_final = load_dataset("processed", "matches_stats_final.csv")
@@ -297,6 +311,9 @@ def _load_regular_season_results() -> pd.DataFrame:
         a_tries = reg_idx.at[mid, "away_tries"] if "away_tries" in reg_idx.columns else np.nan
         offensive_unknown = pd.isna(h_tries) or pd.isna(a_tries)
 
+        # Backup matches: the attacking bonus is set to 0 for all of them. For the 2 matches of
+        # 2023-24 the try counts exist but the result is the same (no attacking bonus). For the
+        # 60 matches of 2022-23 the try counts do not exist.
         h_bonus, a_bonus = _defensive_bonus_only(season, hs, as_)
 
         merged.at[idx, "home_score"] = hs
@@ -316,7 +333,8 @@ def _load_regular_season_results() -> pd.DataFrame:
     print(f"standings fallback used for {len(fallback_log)} match(es) "
           f"({int(fallback_log['offensive_bonus_unknown'].sum()) if len(fallback_log) else 0} "
           f"with an unknown offensive-bonus component)")
-    save_to_csv(fallback_log, "standings_fallback_log.csv", "processed")
+    if write_log:
+        save_to_csv(fallback_log, "standings_fallback_log.csv", "processed")
 
     still_missing = merged["home_score"].isna().sum()
     if still_missing:
@@ -324,7 +342,8 @@ def _load_regular_season_results() -> pd.DataFrame:
               f"fallback -- these will be excluded from standings computation.")
     merged = merged.dropna(subset=["home_score", "away_score"]).reset_index(drop=True)
 
-    return merged[["match_id", "season", "round", "home_team", "away_team",
+    merged = merged.merge(load_kickoffs(), on="match_id", how="left", validate="one_to_one")
+    return merged[["match_id", "season", "round", "kickoff", "home_team", "away_team",
                     "home_score", "away_score", "home_bonus_points", "away_bonus_points"]]
 
 
@@ -340,10 +359,12 @@ def _season_team_sets(results: pd.DataFrame) -> dict:
     return teams
 
 
-def build_standings_table(results: pd.DataFrame) -> pd.DataFrame:
+def build_standings_table(results: pd.DataFrame, cutoffs: dict) -> pd.DataFrame:
     """
-    One row per (season, team, as_of_round) for as_of_round 1..27, using
-    only matches with round < as_of_round (see module docstring).
+    One row per (season, team, as_of_round) for as_of_round 1..27. Rounds
+    2..26 use only matches that kicked off before the first kickoff of
+    round as_of_round (cutoffs, see src/processing/kickoffs.py); 27 uses
+    the full regular season (see module docstring).
     """
     team_sets = _season_team_sets(results)
 
@@ -353,12 +374,12 @@ def build_standings_table(results: pd.DataFrame) -> pd.DataFrame:
         "home_team": "team", "away_team": "opponent",
         "home_score": "scored", "away_score": "conceded",
         "home_bonus_points": "bonus",
-    })[["season", "round", "team", "opponent", "scored", "conceded", "bonus"]]
+    })[["season", "round", "kickoff", "team", "opponent", "scored", "conceded", "bonus"]]
     away = results.rename(columns={
         "away_team": "team", "home_team": "opponent",
         "away_score": "scored", "home_score": "conceded",
         "away_bonus_points": "bonus",
-    })[["season", "round", "team", "opponent", "scored", "conceded", "bonus"]]
+    })[["season", "round", "kickoff", "team", "opponent", "scored", "conceded", "bonus"]]
     appearances = pd.concat([home, away], ignore_index=True)
 
     appearances["win"] = appearances["scored"] > appearances["conceded"]
@@ -381,7 +402,10 @@ def build_standings_table(results: pd.DataFrame) -> pd.DataFrame:
             })
 
         for as_of_round in range(2, FROZEN_PLAYOFF_ROUND + 1):
-            prior = season_apps[season_apps["round"] < as_of_round]
+            if as_of_round == FROZEN_PLAYOFF_ROUND:
+                prior = season_apps  # the full regular season (results holds rounds <= 26 only)
+            else:
+                prior = season_apps[season_apps["kickoff"] < cutoffs[(season, as_of_round)]]
             for team in teams:
                 t = prior[prior["team"] == team]
                 rows.append({
@@ -430,11 +454,23 @@ def _rank_team_lookup(standings: pd.DataFrame) -> dict:
     }
 
 
-def _compute_stakes_regular_season(season, as_of_round, team, rank_of, points_of, team_at_rank) -> int:
+def _team_played_lookup(standings: pd.DataFrame) -> dict:
+    """(season, as_of_round, team) -> matches played."""
+    return {
+        (r.season, r.as_of_round, r.team): r.played
+        for r in standings.itertuples()
+    }
+
+
+def _compute_stakes_regular_season(season, as_of_round, team, rank_of, points_of, team_at_rank,
+                                   played_of) -> int:
     rank = rank_of[(season, as_of_round, team)]
     points = points_of[(season, as_of_round, team)]
-    rounds_remaining = FROZEN_PLAYOFF_ROUND - as_of_round  # 27 - round
-    ceiling = rounds_remaining * MAX_POINTS_PER_MATCH
+    # Matches each side still has to play. A postponed match leaves a team
+    # with a game in hand, so this is per team (26 - played), not the
+    # round-based 27 - round; the two are equal whenever no match of either
+    # team is outstanding.
+    remaining = REGULAR_SEASON_LAST_ROUND - played_of[(season, as_of_round, team)]
 
     for a, b in STAKES_BOUNDARIES:
         opposite_rank = b if rank <= a else a
@@ -442,27 +478,29 @@ def _compute_stakes_regular_season(season, as_of_round, team, rank_of, points_of
         if opposite_team is None:
             continue
         opposite_points = points_of[(season, as_of_round, opposite_team)]
+        opposite_remaining = REGULAR_SEASON_LAST_ROUND - played_of[(season, as_of_round, opposite_team)]
         gap = abs(points - opposite_points)
-        if gap <= ceiling:
+        if gap <= max(remaining, opposite_remaining) * MAX_POINTS_PER_MATCH:
             return 1
     return 0
 
 
 def build_standings_features(results: pd.DataFrame, standings: pd.DataFrame,
-                              matches_list: pd.DataFrame) -> pd.DataFrame:
+                              matches_list: pd.DataFrame, cutoffs: dict) -> pd.DataFrame:
     rank_of = _team_rank_lookup(standings)
     points_of = _team_points_lookup(standings)
     team_at_rank = _rank_team_lookup(standings)
+    played_of = _team_played_lookup(standings)
 
     # form: per (season, team) sorted appearance history for rolling lookback.
     home = results.rename(columns={
         "home_team": "team", "home_score": "scored", "away_score": "conceded",
         "home_bonus_points": "bonus",
-    })[["season", "round", "team", "scored", "conceded", "bonus"]]
+    })[["season", "kickoff", "match_id", "team", "scored", "conceded", "bonus"]]
     away = results.rename(columns={
         "away_team": "team", "away_score": "scored", "home_score": "conceded",
         "away_bonus_points": "bonus",
-    })[["season", "round", "team", "scored", "conceded", "bonus"]]
+    })[["season", "kickoff", "match_id", "team", "scored", "conceded", "bonus"]]
     appearances = pd.concat([home, away], ignore_index=True)
     appearances["win"] = appearances["scored"] > appearances["conceded"]
     appearances["draw"] = appearances["scored"] == appearances["conceded"]
@@ -471,11 +509,13 @@ def build_standings_features(results: pd.DataFrame, standings: pd.DataFrame,
     )
     history: dict = {}
     for (season, team), grp in appearances.groupby(["season", "team"]):
-        history[(season, team)] = grp.sort_values("round")[["round", "points"]].values.tolist()
+        ordered = grp.sort_values(["kickoff", "match_id"])
+        history[(season, team)] = list(zip(ordered["kickoff"], ordered["points"]))
 
-    def form_before(season, team, round_):
+    def form_before(season, team, cutoff):
+        """Last up to FORM_WINDOW matches that kicked off before cutoff (None = whole regular season)."""
         hist = history.get((season, team), [])
-        prior_points = [p for r, p in hist if r < round_]
+        prior_points = [p for ko, p in hist if cutoff is None or ko < cutoff]
         if not prior_points:
             return np.nan
         window = prior_points[-FORM_WINDOW:]
@@ -492,8 +532,8 @@ def build_standings_features(results: pd.DataFrame, standings: pd.DataFrame,
 
         if round_ <= REGULAR_SEASON_LAST_ROUND:
             as_of_round = round_
-            home_form = form_before(season, home_team, round_)
-            away_form = form_before(season, away_team, round_)
+            home_form = form_before(season, home_team, cutoffs[(season, round_)])
+            away_form = form_before(season, away_team, cutoffs[(season, round_)])
             home_pos = rank_of.get((season, as_of_round, home_team), np.nan)
             away_pos = rank_of.get((season, as_of_round, away_team), np.nan)
             # Round 1 is NOT special-cased to NaN here: the all-zero
@@ -505,14 +545,14 @@ def build_standings_features(results: pd.DataFrame, standings: pd.DataFrame,
             # degenerate case -- unlike form, which has no prior match
             # to average and must genuinely be NaN.
             home_stakes = _compute_stakes_regular_season(
-                season, as_of_round, home_team, rank_of, points_of, team_at_rank)
+                season, as_of_round, home_team, rank_of, points_of, team_at_rank, played_of)
             away_stakes = _compute_stakes_regular_season(
-                season, as_of_round, away_team, rank_of, points_of, team_at_rank)
+                season, as_of_round, away_team, rank_of, points_of, team_at_rank, played_of)
 
         elif round_ in PLAYOFF_ROUNDS_HARDCODED_STAKES:
             as_of_round = FROZEN_PLAYOFF_ROUND
-            home_form = form_before(season, home_team, as_of_round)
-            away_form = form_before(season, away_team, as_of_round)
+            home_form = form_before(season, home_team, None)
+            away_form = form_before(season, away_team, None)
             home_pos = rank_of.get((season, as_of_round, home_team), np.nan)
             away_pos = rank_of.get((season, as_of_round, away_team), np.nan)
             home_stakes = away_stakes = 1
@@ -551,9 +591,10 @@ def build_standings_features(results: pd.DataFrame, standings: pd.DataFrame,
 def calculate_standings():
     matches_list = load_dataset("processed", "matches_list.csv")
     results = _load_regular_season_results()
+    cutoffs = round_cutoffs(matches_list, load_kickoffs())
 
-    standings = build_standings_table(results)
-    features = build_standings_features(results, standings, matches_list)
+    standings = build_standings_table(results, cutoffs)
+    features = build_standings_features(results, standings, matches_list, cutoffs)
 
     print("=" * 72)
     print(f"standings_by_round.csv: {len(standings)} rows "

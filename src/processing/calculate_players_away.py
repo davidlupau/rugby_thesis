@@ -47,10 +47,15 @@ stops that round-level noise from mislabeling players who played their
 September match as absent.
 
 A player is only "absent for" the one club he is actually on the books for.
-Club affiliation per (player_id, season) is the mode of his team column in
-player_minutes.csv for that season (falling back to his all-time mode team
-if he has no rows at all in that season -- e.g. he was called up before/
-after his only Top 14 spell in this dataset). If neither exists, or his
+Club affiliation: the club he appeared for most often THIS season in
+matches that kicked off before the first kickoff of the round being scored
+(src/processing/kickoffs.py; ties -> alphabetically first). Fallback when
+he has no such appearance (early season, or no minutes rows yet): the mode
+of his team column in player_minutes.csv for the whole season, then his
+all-time mode team (e.g. he was called up before/after his only Top 14
+spell in this dataset). The fallback can use later matches -- it decides
+only which club the absence is counted against, never the weight -- and
+its frequency is printed every run. If neither exists, or his
 resolved team is neither the match's home nor away side, he is skipped
 entirely for that match: he is not on either roster, so there is nothing to
 attribute an absence to.
@@ -69,13 +74,13 @@ not in src/, not in git history). Formula as specified:
     season immediately before the match's season, per SEASONS order in
     constants.py -- NOT a league-wide average.
 
-    current_season_minutes_sum / matches_played_so_far: accumulated
-    STRICTLY BEFORE the round being scored, using round-number ordering
-    within the match's season (matches_list.csv carries no kickoff dates,
-    so round number is the only ordering available -- see the round-3
-    reschedule note above for why this can occasionally diverge from
-    calendar order; the shrinkage accumulation still uses round number
-    since that is how every other table in this pipeline models time).
+    current_season_minutes_sum / matches_played_so_far: accumulated over
+    the player's matches this season that kicked off before the FIRST
+    kickoff of the round being scored (src/processing/kickoffs.py). Not
+    "a smaller round number": a postponed match keeps its round number
+    but is played later -- e.g. the 2025-26 round-3 Toulon v La Rochelle
+    match above (8 Nov 2025) must not count for rounds 4-9 (changed
+    2026-10; checked by src/analysis/leakage_guards.py).
 
     No prior season available -- true rookie, OR the player's first data
     point in scope is itself the current season (this includes anyone
@@ -187,6 +192,7 @@ home_absence_coefficient/away_absence_coefficient for 5 downstream 6
 Nations-flagged matches that season, before this exclusion was added.
 """
 from bisect import bisect_left
+from collections import Counter
 
 import pandas as pd
 
@@ -195,6 +201,7 @@ from src.processing.build_international_calendar import (
     COMPETITION_COLUMNS,
     FLAG_COLUMNS,
 )
+from src.processing.kickoffs import load_kickoffs, round_cutoffs
 from src.utils import load_dataset, save_to_csv
 
 K_SHRINKAGE = 5
@@ -224,7 +231,7 @@ def _build_called_up_lookup(callups: pd.DataFrame, bridge: pd.DataFrame) -> dict
 def _build_season_history(pm: pd.DataFrame) -> tuple[dict, dict]:
     """
     From player_minutes.csv (joined to matches_list for season/round):
-        rounds_by_player_season[(pid, season)] -> [(round, minutes), ...] sorted
+        rounds_by_player_season[(pid, season)] -> [(kickoff, minutes), ...] sorted
         season_avg[(pid, season)]               -> mean minutes/match that season
 
     Rows with minutes_played == NaN (a whole-roster tempsJeu blackout --
@@ -245,7 +252,7 @@ def _build_season_history(pm: pd.DataFrame) -> tuple[dict, dict]:
     season_avg: dict[tuple[int, str], float] = {}
 
     for (pid, season), grp in pm_known.groupby(["player_id", "season"]):
-        ordered = sorted(zip(grp["round"], grp["minutes_played"]))
+        ordered = sorted(zip(grp["kickoff"], grp["minutes_played"]))
         rounds_by_player_season[(pid, season)] = ordered
         season_avg[(pid, season)] = float(grp["minutes_played"].mean())
 
@@ -253,13 +260,16 @@ def _build_season_history(pm: pd.DataFrame) -> tuple[dict, dict]:
 
 
 def _sum_before_round(rounds_by_player_season: dict, pid: int, season: str,
-                       round_: int) -> tuple[float, int]:
-    """Sum/count of minutes played strictly before `round_`, this season."""
+                       cutoff) -> tuple[float, int]:
+    """
+    Sum/count of minutes this season in matches that kicked off strictly
+    before `cutoff` (the first kickoff of the round being scored).
+    """
     entries = rounds_by_player_season.get((pid, season))
     if not entries:
         return 0.0, 0
-    rounds = [r for r, _ in entries]
-    idx = bisect_left(rounds, round_)
+    kickoffs = [ko for ko, _ in entries]
+    idx = bisect_left(kickoffs, cutoff)
     before = entries[:idx]
     if not before:
         return 0.0, 0
@@ -267,8 +277,35 @@ def _sum_before_round(rounds_by_player_season: dict, pid: int, season: str,
     return float(total), len(before)
 
 
+def _build_team_history(pm: pd.DataFrame) -> dict:
+    """(pid, season) -> [(kickoff, team), ...] sorted by kickoff, every minutes row (NaN minutes included)."""
+    history: dict = {}
+    for (pid, season), grp in pm.groupby(["player_id", "season"]):
+        history[(pid, season)] = sorted(zip(grp["kickoff"], grp["team"]))
+    return history
+
+
+def _club_before_round(team_history: dict, pid: int, season: str, cutoff):
+    """
+    The club the player appeared for most often this season in matches
+    that kicked off before `cutoff`; ties -> alphabetically first (the
+    same tie rule as pandas' mode() in _build_team_lookup). None if he has
+    no such appearance -- the caller then falls back to _build_team_lookup.
+    """
+    entries = team_history.get((pid, season))
+    if not entries:
+        return None
+    before = entries[:bisect_left([ko for ko, _ in entries], cutoff)]
+    if not before:
+        return None
+    counts = Counter(team for _, team in before)
+    top = max(counts.values())
+    return min(team for team, n in counts.items() if n == top)
+
+
 def _build_team_lookup(pm: pd.DataFrame) -> tuple[dict, dict]:
     """
+    Fallback club when _club_before_round finds no earlier appearance:
     (pid, season) -> most common team that season; pid -> most common team
     across all seasons (fallback for a season with zero appearances).
     """
@@ -285,25 +322,36 @@ def _build_team_lookup(pm: pd.DataFrame) -> tuple[dict, dict]:
     return by_season, overall
 
 
-def calculate_players_away() -> pd.DataFrame:
+def compute_players_away(log_instances: list = None) -> pd.DataFrame:
+    """
+    Builds the players_away table in memory (no file written). If
+    log_instances is a list, one dict per absence instance is appended to
+    it (match_id, player_id, cutoff, latest kickoff of the minutes and club
+    history used, club source) -- read by the leakage guard tests.
+    """
     calendar = load_dataset("processed", "international_calendar.csv")
     bridge = load_dataset("processed", "callup_name_bridge.csv")
     callups = load_dataset("processed", "player_callups.csv")
     minutes = load_dataset("processed", "player_minutes.csv")
     matches = load_dataset("processed", "matches_list.csv")
 
+    kickoffs = load_kickoffs()
+    cutoffs = round_cutoffs(matches, kickoffs)
     pm = minutes.merge(matches[["match_id", "season", "round"]], on="match_id", how="left")
+    pm = pm.merge(kickoffs, on="match_id", how="left", validate="many_to_one")
 
     presence = set(zip(minutes["player_id"], minutes["match_id"]))
     called_up_lookup = _build_called_up_lookup(callups, bridge)
     rounds_by_player_season, season_avg = _build_season_history(pm)
     team_by_season, team_overall = _build_team_lookup(pm)
+    team_history = _build_team_history(pm)
 
     calendar_lookup = {
         (row["season"], int(row["round"])): row for _, row in calendar.iterrows()
     }
 
     path_counts = {"shrinkage": 0, "fallback_current": 0, "fallback_zero": 0}
+    club_counts = {"before_round": 0, "season_mode_fallback": 0}
     skipped_no_team = 0
     skipped_wrong_team = 0
 
@@ -311,6 +359,7 @@ def calculate_players_away() -> pd.DataFrame:
     for _, m in matches.iterrows():
         season, round_ = m["season"], int(m["round"])
         match_id, home, away = m["match_id"], m["home_team"], m["away_team"]
+        cutoff = cutoffs[(season, round_)]
 
         cal_row = calendar_lookup.get((season, round_))
         flagged = [FLAG_TO_COMPETITION[c] for c in FLAG_COLUMNS
@@ -328,7 +377,11 @@ def calculate_players_away() -> pd.DataFrame:
                 if (pid, match_id) in presence:
                     continue  # present-if-played override
 
-                team = team_by_season.get((pid, season)) or team_overall.get(pid)
+                team = _club_before_round(team_history, pid, season, cutoff)
+                club_source = "before_round"
+                if team is None:
+                    team = team_by_season.get((pid, season)) or team_overall.get(pid)
+                    club_source = "season_mode_fallback"
                 if team is None:
                     skipped_no_team += 1
                     continue
@@ -340,9 +393,18 @@ def calculate_players_away() -> pd.DataFrame:
                     skipped_wrong_team += 1
                     continue
 
+                club_counts[club_source] += 1
                 sum_before, cnt_before = _sum_before_round(
-                    rounds_by_player_season, pid, season, round_
+                    rounds_by_player_season, pid, season, cutoff
                 )
+                if log_instances is not None:
+                    used = [ko for ko, _ in rounds_by_player_season.get((pid, season), [])][:cnt_before]
+                    if club_source == "before_round":
+                        used += [ko for ko, _ in team_history[(pid, season)] if ko < cutoff]
+                    log_instances.append({
+                        "match_id": match_id, "player_id": pid, "cutoff": cutoff,
+                        "latest_used": max(used) if used else None, "club_source": club_source,
+                    })
 
                 season_idx = SEASONS.index(season)
                 prior_season = SEASONS[season_idx - 1] if season_idx > 0 else None
@@ -383,13 +445,19 @@ def calculate_players_away() -> pd.DataFrame:
     fallback_pct = fallback_n / total_weighted if total_weighted else 0.0
     print(f"  -> no-prior-season fallback used for {fallback_n}/{total_weighted} "
           f"absence instances ({fallback_pct:.1%})")
+    print(f"club from matches before the round     : {club_counts['before_round']}, "
+          f"season-mode fallback: {club_counts['season_mode_fallback']}")
     print(f"skipped (no resolvable club team)      : {skipped_no_team}")
     print(f"skipped (team not in this fixture)     : {skipped_wrong_team}")
     print(f"matches with a flagged round           : "
           f"{int((out[['home_absence_coefficient','away_absence_coefficient']].sum(axis=1) > 0).sum())}"
           f" nonzero / {len(out)} total")
     print("=" * 72)
+    return out
 
+
+def calculate_players_away() -> pd.DataFrame:
+    out = compute_players_away()
     save_to_csv(out, "players_away.csv", "processed")
     return out
 

@@ -14,7 +14,6 @@ good model.
 
 import numpy as np
 from sklearn.base import BaseEstimator, ClassifierMixin
-from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
@@ -52,14 +51,19 @@ def baseline_home() -> HomeWinRateBaseline:
 
 def logreg() -> Pipeline:
     """
-    SimpleImputer(median) -> StandardScaler -> LogisticRegression(C=1.0).
-    Both the imputer and scaler live inside the pipeline, so calling
-    .fit(X_train, y_train) fits their statistics on the training rows
-    only; .predict_proba(X_test) reuses those training-only statistics,
-    never recomputing anything from the test rows.
+    StandardScaler -> LogisticRegression(C=1.0).
+    The scaler lives inside the pipeline, so calling .fit(X_train, y_train)
+    fits its mean/std on the training rows only; .predict_proba(X_test)
+    reuses those training-only statistics, never recomputing anything from
+    the test rows.
+
+    No imputer: load_features() drops every match with an empty feature,
+    so X never has one. If an empty value ever reaches this pipeline,
+    StandardScaler passes it through and LogisticRegression raises a
+    ValueError -- a data problem stops the run instead of being filled in
+    silently (evaluate_models.py TEST (b)).
     """
     return Pipeline([
-        ("imputer", SimpleImputer(strategy="median")),
         ("scaler", StandardScaler()),
         ("logreg", LogisticRegression(C=1.0, max_iter=2000, random_state=RANDOM_STATE)),
     ])

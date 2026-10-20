@@ -42,8 +42,7 @@ picking a side.
 
 Excluded on purpose (per the assembly brief): venue_overrides.csv,
 venue_correction_log.csv, data/reference/contextual_features.csv
-(orphaned mockup), data/reference/international_calendar.csv (stale
-duplicate of the processed one), and any *_raw.csv / *_incomplete.csv
+(orphaned mockup), and any *_raw.csv / *_incomplete.csv
 / *_log.csv file.
 
 Read-only on every input. Writes data/final/top14_complete.csv only

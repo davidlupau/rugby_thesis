@@ -6,8 +6,8 @@ column per competition.
 Sources (joined here):
     data/reference/international_windows.csv
         int_window_id, season, competition, start_date, end_date, url
-        Dates are ISO (YYYY-MM-DD). Some 2025-2026 rows still have blank
-        start/end dates.
+        Dates are ISO (YYYY-MM-DD). All 16 windows have a start and an
+        end date.
     data/processed/matches_list.csv
         match_id, season, round, venue, home_team, away_team, url, is_playoff
         The fixture list — has no dates.
@@ -46,7 +46,8 @@ data/processed/dropped_matches_log.csv — the 70 matches excluded during
 match-stats collection for missing_data / all_zero_stats (verified identical,
 both directions). They are absent from matches_stats_final.csv by design, so
 they carry no date here. The practical effect is that 2022-2023 rounds 11-18
-(60 of those 70) have zero dated matches, so any international window that
+(56 of those 70) have zero dated matches, and round 10 only 3 of its 7 (4
+more of the 70, so 60 in 2022-2023), so any international window that
 overlaps only that span (e.g. the 2023 Six Nations) is under-flagged for
 those rounds until those match dates are sourced elsewhere.
 """

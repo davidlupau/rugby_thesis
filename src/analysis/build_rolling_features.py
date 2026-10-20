@@ -37,13 +37,13 @@ ROLLING_WINDOW+1 onward = a full window of ROLLING_WINDOW matches.
 
 STEP 2 -- ordering: BY MATCH_DATE, NOT BY ROUND NUMBER
 ---------------------------------------------------------------------------
-Deliberately different from form: calculate_standings.py orders by round
-number specifically because matches_list.csv has unreliable dates for
-some matches. top14_complete.csv's match_date is fully populated (0
-missing across all 870 rows, confirmed 2026-10), so date ordering is
-usable here -- and is the more correct notion of "previous matches" in
-the first place, since a round LABEL can be out of chronological order
-when a match is rescheduled.
+Form (calculate_standings.py) also orders by kickoff since 2026-10, but
+cuts at the round's FIRST kickoff (one history per round); the roll_
+features here cut at each match's own date. top14_complete.csv's
+match_date is fully populated (0 missing across all 870 rows, confirmed
+2026-10), so date ordering is the more correct notion of "previous
+matches", since a round LABEL can be out of chronological order when a
+match is rescheduled.
 
 CONFIRMED CONSEQUENCE (2026-10): 14 (season, team) combinations have at
 least one rescheduled match where date-order and round-number-order
@@ -390,9 +390,10 @@ def report_2022_23_gap(appearances: pd.DataFrame) -> None:
         print(f"    {team:28s} round19 (match_id {hist.loc[pos, 'match_id']}): "
               f"window = rounds {rounds_in_window}")
 
-    print(f"\n  Every window above reaches back to round 9 or 10 and earlier -- rounds 11-18 are")
-    print(f"  entirely absent from this team's history, not skipped-and-noted, just absent, because")
-    print(f"  those 60 matches were never in the 870-row spine top14_complete.csv is built from.")
+    print(f"\n  Every window above reaches back to round 9 or 10 and earlier -- rounds 11-18 (and 4 of")
+    print(f"  round 10's 7 matches) are entirely absent from this team's history, not skipped-and-noted,")
+    print(f"  just absent, because those 60 matches (56 in rounds 11-18 + 4 in round 10) were never in")
+    print(f"  the 870-row spine top14_complete.csv is built from.")
     print(f"  calculate_standings.py's home_form/home_position, by contrast, read a DIFFERENT,")
     print(f"  fallback-patched source (regular_season_stats.csv) for exactly these 60 matches, so")
     print(f"  form's 'last 5' at round 19 is rounds 14-18 -- a real 5-round lookback, not a ~9-10")

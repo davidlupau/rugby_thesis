@@ -8,10 +8,10 @@
 
 | Feature | Type | Description | Source |
 |---|---|---|---|
-| `away_absence_coefficient` | Float (0 – ~1+, uncapped) | Sum of the away team's absent internationally-called-up players' shrinkage-weighted importance for this match's round, divided by 15. Near-zero outside international windows. | calculate_players_away.py |
+| `away_absence_coefficient` | Float (0 – ~1+, uncapped) | Sum of the away team's absent internationally-called-up players' shrinkage-weighted importance for this match's round, divided by 15. Near-zero outside international windows. A player's weight and club use only matches that kicked off before the first kickoff of this round (club falls back to his whole-season club if he has no earlier appearance). | calculate_players_away.py |
 | `away_euro_congestion` | Boolean (0/1) | 1 if the away team played a European Cup pool or knockout match within ±1 week of this match. | calculate_european_congestion.py |
-| `away_form` | Float (avg. league points/match) | Away team's average league points (win=4, draw=2, loss=0, + bonus points) over its last 5 matches, reset each season. NaN in round 1 (no prior-round history) and round 30 (opponent is outside the Top14 standings table). | calculate_standings.py |
-| `away_has_stakes` | Boolean (0/1) | 1 if the away team could still mathematically reach one of Top14's four meaningful standings boundaries (qualification or relegation) at this round. | calculate_standings.py |
+| `away_form` | Float (avg. league points/match) | Away team's average league points (win=4, draw=2, loss=0, + bonus points) over its last 5 matches, reset each season. NaN in round 1 (no prior-round history) and round 30 (opponent is outside the Top14 standings table). Points system: win 4, draw 2, loss 0, plus 1 attacking bonus point (at least 3 more tries than the opponent) and 1 defensive bonus point (loss by 5 points or less). Average over the last up to 5 matches of the season that kicked off before the first kickoff of this match's round (rounds 2-5: the matches played so far), ordered by kickoff; rounds 27-29 use the end-of-regular-season state. A postponed match counts only from the first round that starts after it was actually played. For 60 matches of 2022-23 that are missing in the match statistics, the score comes from a backup source without try counts and the attacking bonus is counted as 0. | calculate_standings.py |
+| `away_has_stakes` | Boolean (0/1) | 1 if the away team could still mathematically reach one of Top14's four meaningful standings boundaries (qualification or relegation) at this round. Uses the same date-cut table as position; matches left = 26 - matches played, per team (a postponed match is a game in hand). Rounds 27-30: always 1. | calculate_standings.py |
 | `away_kicks` | Integer (count) | Kicks in play by the away team. | LNR match statistics |
 | `away_knockons` | Integer (count) | Knock-ons committed by the away team. | LNR match statistics |
 | `away_line_breaks` | Integer (count) | Line breaks made by the away team. | LNR match statistics |
@@ -21,10 +21,10 @@
 | `away_offloads` | Integer (count) | Offloads made by the away team. | LNR match statistics |
 | `away_passes` | Integer (count) | Passes made by the away team. | LNR match statistics |
 | `away_penalties_conceded` | Integer (count) | Penalties conceded by the away team. Retained as a discipline/process indicator, distinct from scored penalties (excluded as leakage — see Methodology). | LNR match statistics |
-| `away_position` | Integer (1–14) | Away team's league position immediately before this round. NaN for round 30 (opponent is outside the Top14 standings table). | calculate_standings.py |
-| `away_possession_opponent_22` | Float (%) | Share of match time the away team held possession inside the home team's 22m. | LNR match statistics |
-| `away_possession_opponent_half` | Float (%) | Share of match time the away team held possession in the home team's half. | LNR match statistics |
-| `away_possession_own_half` | Float (%) | Share of match time the away team held possession in its own half. | LNR match statistics |
+| `away_position` | Integer (1–14) | Away team's league position immediately before this round: table of the regular-season matches that kicked off before the round's first kickoff (a postponed match is not counted until it has been played). NaN for round 30 (opponent is outside the Top14 standings table). Round 1: not empty, rank is alphabetical because all teams have 0 points. Tie break used: points, then points difference, then team name (a simplification of the official rules). Rounds 27-29 use the final regular-season table. | calculate_standings.py |
+| `away_possession_opponent_22` | Float (%) | Home team's share of the two teams' combined value of the LNR bar "Possession 22m adverses", as published by LNR. Home + away = 100. | LNR match statistics |
+| `away_possession_opponent_half` | Float (%) | Home team's share of the two teams' combined value of the LNR bar "Possession dans le camp adverse", as published by LNR. Home + away = 100. Caution: in the data this value falls with territory (correlation -0.98) and is almost equal to 100 minus territory, which is not what the label suggests. See own_half. Meaning not confirmed. | LNR match statistics |
+| `away_possession_own_half` | Float (%) | Home team's share of the two teams' combined value of the LNR bar "Possession dans son camp", as published by LNR. Home + away = 100. Caution: in the data this value rises with territory (correlation +0.62), which is not what the label suggests. The two "half" labels may be reversed on the LNR side. Meaning not confirmed. | LNR match statistics |
 | `away_red_cards` | Integer (count) | Red cards received by the away team. | LNR match statistics |
 | `away_score` | Integer (points) | Away team's final match score. Raw match data, not a feature of this match — used only to build rolling averages of the away team's previous matches (see Methodology note above). | LNR match statistics |
 | `away_scrums_lost` | Integer (count) | Scrums lost by the away team on its own put-in. | LNR match statistics |
@@ -35,16 +35,16 @@
 | `away_tackles_missed` | Integer (count) | Tackles missed by the away team. | LNR match statistics |
 | `away_tackles_off_made` | Integer (count) | Offensive/dominant tackles made by the away team. | LNR match statistics |
 | `away_team` | Categorical (string) | Away team name. | LNR match statistics |
-| `away_territory` | Float (%) | Share of match time played in the home team's territory (away team's territorial dominance). | LNR match statistics |
+| `away_territory` | Float (%) | Home team's share of the two teams' combined territory (LNR label "Occupation"), as published by LNR. Home + away = 100 (away = 100 minus home). | LNR match statistics |
 | `away_tries` | Integer (count) | Tries scored by the away team. Raw match data, not a feature of this match — used only to build rolling averages of the away team's previous matches (see Methodology note above). | LNR match statistics |
 | `away_travel_distance_km` | Float (km) | Straight-line (haversine) distance between the away team's registered home venue and the actual match venue. | calculate_travel.py |
 | `away_turnovers` | Integer (count) | Turnovers won by the away team. | LNR match statistics |
 | `away_yellow_cards` | Integer (count) | Yellow cards received by the away team. | LNR match statistics |
 | `cloud_cover` | Integer (%) | Cloud cover at kickoff, at venue coordinates. | Open-Meteo Historical Weather API |
-| `home_absence_coefficient` | Float (0 – ~1+, uncapped) | Sum of the home team's absent internationally-called-up players' shrinkage-weighted importance for this match's round, divided by 15. Near-zero outside international windows. The thesis's core novel feature. | calculate_players_away.py |
+| `home_absence_coefficient` | Float (0 – ~1+, uncapped) | Sum of the home team's absent internationally-called-up players' shrinkage-weighted importance for this match's round, divided by 15. Near-zero outside international windows. Weight and club: same before-the-round rule as away_absence_coefficient. The thesis's core novel feature. | calculate_players_away.py |
 | `home_euro_congestion` | Boolean (0/1) | 1 if the home team played a European Cup pool or knockout match within ±1 week of this match. | calculate_european_congestion.py |
-| `home_form` | Float (avg. league points/match) | Home team's average league points over its last 5 matches, reset each season. NaN in round 1 and round 30 (see away_form). | calculate_standings.py |
-| `home_has_stakes` | Boolean (0/1) | 1 if the home team could still mathematically reach one of Top14's four meaningful standings boundaries at this round. | calculate_standings.py |
+| `home_form` | Float (avg. league points/match) | Home team's average league points over its last 5 matches, reset each season. NaN in round 1 and round 30 (see away_form). Points system: win 4, draw 2, loss 0, plus 1 attacking bonus point (at least 3 more tries than the opponent) and 1 defensive bonus point (loss by 5 points or less). Average over the last up to 5 matches of the season that kicked off before the first kickoff of this match's round (rounds 2-5: the matches played so far), ordered by kickoff; rounds 27-29 use the end-of-regular-season state. A postponed match counts only from the first round that starts after it was actually played. For 60 matches of 2022-23 that are missing in the match statistics, the score comes from a backup source without try counts and the attacking bonus is counted as 0. | calculate_standings.py |
+| `home_has_stakes` | Boolean (0/1) | 1 if the home team could still mathematically reach one of Top14's four meaningful standings boundaries at this round (same rule as away_has_stakes). | calculate_standings.py |
 | `home_kicks` | Integer (count) | Kicks in play by the home team. | LNR match statistics |
 | `home_knockons` | Integer (count) | Knock-ons committed by the home team. | LNR match statistics |
 | `home_line_breaks` | Integer (count) | Line breaks made by the home team. | LNR match statistics |
@@ -54,10 +54,10 @@
 | `home_offloads` | Integer (count) | Offloads made by the home team. | LNR match statistics |
 | `home_passes` | Integer (count) | Passes made by the home team. | LNR match statistics |
 | `home_penalties_conceded` | Integer (count) | Penalties conceded by the home team. Retained as a discipline/process indicator (see away_penalties_conceded). | LNR match statistics |
-| `home_position` | Integer (1–14) | Home team's league position immediately before this round. NaN for round 30 (see away_position). | calculate_standings.py |
-| `home_possession_opponent_22` | Float (%) | Share of match time the home team held possession inside the away team's 22m. | LNR match statistics |
-| `home_possession_opponent_half` | Float (%) | Share of match time the home team held possession in the away team's half. | LNR match statistics |
-| `home_possession_own_half` | Float (%) | Share of match time the home team held possession in its own half. | LNR match statistics |
+| `home_position` | Integer (1–14) | Home team's league position immediately before this round (same date-cut table as away_position). NaN for round 30 (see away_position). Round 1: not empty, rank is alphabetical because all teams have 0 points. Tie break used: points, then points difference, then team name (a simplification of the official rules). Rounds 27-29 use the final regular-season table. | calculate_standings.py |
+| `home_possession_opponent_22` | Float (%) | Home team's share of the two teams' combined value of the LNR bar "Possession 22m adverses", as published by LNR. Home + away = 100. | LNR match statistics |
+| `home_possession_opponent_half` | Float (%) | Home team's share of the two teams' combined value of the LNR bar "Possession dans le camp adverse", as published by LNR. Home + away = 100. Caution: in the data this value falls with territory (correlation -0.98) and is almost equal to 100 minus territory, which is not what the label suggests. See own_half. Meaning not confirmed. | LNR match statistics |
+| `home_possession_own_half` | Float (%) | Home team's share of the two teams' combined value of the LNR bar "Possession dans son camp", as published by LNR. Home + away = 100. Caution: in the data this value rises with territory (correlation +0.62), which is not what the label suggests. The two "half" labels may be reversed on the LNR side. Meaning not confirmed. | LNR match statistics |
 | `home_red_cards` | Integer (count) | Red cards received by the home team. | LNR match statistics |
 | `home_score` | Integer (points) | Home team's final match score. Raw match data, not a feature of this match — used only to build rolling averages of the home team's previous matches (see Methodology note above). | LNR match statistics |
 | `home_scrums_lost` | Integer (count) | Scrums lost by the home team on its own put-in. | LNR match statistics |
@@ -68,7 +68,7 @@
 | `home_tackles_missed` | Integer (count) | Tackles missed by the home team. | LNR match statistics |
 | `home_tackles_off_made` | Integer (count) | Offensive/dominant tackles made by the home team. | LNR match statistics |
 | `home_team` | Categorical (string) | Home team name. | LNR match statistics |
-| `home_territory` | Float (%) | Share of match time played in the away team's territory (home team's territorial dominance). | LNR match statistics |
+| `home_territory` | Float (%) | Home team's share of the two teams' combined territory (LNR label "Occupation"), as published by LNR. Home + away = 100 (away = 100 minus home). | LNR match statistics |
 | `home_travel_distance_km` | Float (km) | Straight-line (haversine) distance between the home team's registered home venue and the actual match venue. 0 for standard fixtures; non-zero for the 17 relocated matches and for semi-final/final rounds (neutral venue). | calculate_travel.py |
 | `home_tries` | Integer (count) | Tries scored by the home team. Raw match data, not a feature of this match — used only to build rolling averages of the home team's previous matches (see Methodology note above). | LNR match statistics |
 | `home_turnovers` | Integer (count) | Turnovers won by the home team. | LNR match statistics |
