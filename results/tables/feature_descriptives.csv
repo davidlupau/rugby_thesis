@@ -1,0 +1,7 @@
+split,feature,n_matches,n_matches_on,share_on,n_nonzero_values,median_nonzero,max_nonzero
+train,absence: home or away > 0,656,318,0.4847560975609756,492.0,0.09419060973748469,0.7531101267786316
+train,is_playoff = 1,656,20,0.03048780487804878,,,
+train,euro congestion: home or away = 1,656,133,0.2027439024390244,,,
+test,absence: home or away > 0,175,86,0.49142857142857144,136.0,0.10636085580065355,0.8020539952983328
+test,is_playoff = 1,175,0,0.0,,,
+test,euro congestion: home or away = 1,175,36,0.2057142857142857,,,

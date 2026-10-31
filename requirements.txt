@@ -7,3 +7,4 @@ webdriver-manager==4.0.2
 scikit-learn==1.7.2
 xgboost==3.4.1
 lightgbm==4.7.0
+matplotlib==3.11.2
