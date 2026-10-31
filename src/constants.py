@@ -40,15 +40,83 @@ TRANSLATIONS = {
 RANDOM_STATE = 42
 
 # Expanding-window evaluation folds (src/analysis/evaluate_models.py):
-# train on every season strictly before the test season, one test season
-# per fold, moving forward one season at a time. These folds only ever
-# test on the 4 training seasons -- 2025-2026 is the held-out test season
-# of FINAL_SPLIT below and is never named in any fold.
+# train on every season strictly before the validation season, one
+# validation season per fold, moving forward one season at a time. These
+# folds only ever validate on the 4 training seasons -- 2025-2026 is the
+# held-out test season of FINAL_SPLIT below and is never named in any fold.
 EXPANDING_WINDOW_FOLDS = [
-    {"train_seasons": ["2021-2022"], "test_season": "2022-2023"},
-    {"train_seasons": ["2021-2022", "2022-2023"], "test_season": "2023-2024"},
-    {"train_seasons": ["2021-2022", "2022-2023", "2023-2024"], "test_season": "2024-2025"},
+    {"train_seasons": ["2021-2022"], "validation_season": "2022-2023"},
+    {"train_seasons": ["2021-2022", "2022-2023"], "validation_season": "2023-2024"},
+    {"train_seasons": ["2021-2022", "2022-2023", "2023-2024"], "validation_season": "2024-2025"},
 ]
+
+# Hyperparameter tuning (src/analysis/tune_models.py). Random search on
+# the 4 training seasons only, validated with EXPANDING_WINDOW_FOLDS above
+# -- the 2025-2026 test season is never used to choose a setting.
+#
+# TUNING_N_DRAWS random settings per model; the SAME list of settings is
+# tried on feature sets A, B and C (drawn once per model from
+# TUNING_RANDOM_STATE). The winner per model and set is the setting with
+# the best MEAN TUNING_SELECTION_METRIC over the 3 validation seasons.
+# Allowed: "log_loss" (lower is better), "roc_auc", "kappa" (higher is
+# better). Accuracy is refused on purpose.
+TUNING_N_DRAWS = 60
+TUNING_SELECTION_METRIC = "log_loss"
+TUNING_RANDOM_STATE = RANDOM_STATE
+
+# Search spaces, one entry per hyperparameter:
+#   ("fixed", value)            -- always this value
+#   ("choice", [v1, v2, ...])   -- one of the listed values, equal chance
+#   ("int", low, high)          -- whole number, low and high included
+#   ("uniform", low, high)      -- real number, equal chance on [low, high]
+#   ("log_uniform", low, high)  -- real number, equal chance on log scale
+# LightGBM's num_leaves is not searched: it is set to 2**max_depth - 1
+# (the most leaves a tree of that depth can have), see
+# train_models.tuned_model. Logreg's StandardScaler stays in its pipeline.
+TUNING_SEARCH_SPACES = {
+    "random_forest": {
+        "n_estimators": ("fixed", 500),
+        "max_depth": ("choice", [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, None]),
+        "min_samples_leaf": ("int", 1, 20),
+        "max_features": ("choice", ["sqrt", "log2", 0.3, 0.5]),
+    },
+    "xgboost": {
+        "n_estimators": ("fixed", 300),
+        "learning_rate": ("log_uniform", 0.01, 0.3),
+        "max_depth": ("int", 2, 6),
+        "subsample": ("uniform", 0.5, 1.0),
+        "reg_lambda": ("log_uniform", 0.1, 20),
+    },
+    "lightgbm": {
+        "n_estimators": ("fixed", 300),
+        "learning_rate": ("log_uniform", 0.01, 0.3),
+        "max_depth": ("int", 2, 6),
+        "subsample": ("uniform", 0.5, 1.0),
+        "subsample_freq": ("fixed", 1),
+        "reg_lambda": ("log_uniform", 0.1, 20),
+        "min_child_samples": ("int", 5, 40),
+    },
+    "logreg": {
+        "C": ("log_uniform", 0.001, 100),
+    },
+}
+
+# Ensembles (src/analysis/ensembles.py). The base models use their tuned
+# settings from results/tables/best_params.json for the same feature set
+# -- no new tuning. Voting = plain average of the base models' P(home
+# win). Stacking = a logistic regression (StandardScaler inside the
+# pipeline, C = STACKING_META_C) trained on the base models'
+# out-of-sample probabilities from EXPANDING_WINDOW_FOLDS (validation
+# seasons 2022-23 to 2024-25 only; 2021-22 has no earlier season to
+# train on).
+ENSEMBLE_BASE_MODELS = ["random_forest", "xgboost", "lightgbm", "logreg"]
+STACKING_META_C = 1.0
+
+# Paired bootstrap on the test season (src/analysis/final_results.py):
+# both models of a comparison are scored on the SAME resamples (the same
+# N_BOOTSTRAP resamples and seed as final_evaluation.bootstrap_intervals),
+# and the difference model_1 - model_2 is taken on each resample.
+PAIRED_BOOTSTRAP_METRICS = ["roc_auc", "log_loss"]
 
 # Final train/test split (src/analysis/evaluate_models.py run_final_split):
 # split by SEASON, never at random -- train on the 4 earlier seasons, test

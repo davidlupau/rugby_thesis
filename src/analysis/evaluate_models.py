@@ -89,7 +89,7 @@ def run_expanding_window(model_factory, set_name: str) -> tuple[pd.DataFrame, pd
 
     for fold_idx, fold in enumerate(EXPANDING_WINDOW_FOLDS, start=1):
         train_mask = meta["season"].isin(fold["train_seasons"])
-        test_mask = meta["season"] == fold["test_season"]
+        test_mask = meta["season"] == fold["validation_season"]
 
         X_train, y_train = X[train_mask], y[train_mask]
         X_test, y_test = X[test_mask], y[test_mask]
@@ -101,7 +101,7 @@ def run_expanding_window(model_factory, set_name: str) -> tuple[pd.DataFrame, pd
         metrics = compute_metrics(y_test, p_home_win)
         results_rows.append({
             "model": model_name, "set": set_name, "fold": fold_idx,
-            "test_season": fold["test_season"], **metrics,
+            "test_season": fold["validation_season"], **metrics,
         })
 
         pred_rows.append(pd.DataFrame({
@@ -118,7 +118,7 @@ def run_expanding_window(model_factory, set_name: str) -> tuple[pd.DataFrame, pd
     pooled_y_true = pd.concat(pooled_y_true)
     pooled_p = np.concatenate(pooled_p)
     pooled_metrics = compute_metrics(pooled_y_true, pooled_p)
-    pooled_test_seasons = ",".join(f["test_season"] for f in EXPANDING_WINDOW_FOLDS)
+    pooled_test_seasons = ",".join(f["validation_season"] for f in EXPANDING_WINDOW_FOLDS)
     results_rows.append({
         "model": model_name, "set": set_name, "fold": "pooled",
         "test_season": pooled_test_seasons, **pooled_metrics,
@@ -168,10 +168,10 @@ def test_fold_ordering() -> None:
     print("=" * 90)
 
     for i, fold in enumerate(EXPANDING_WINDOW_FOLDS, start=1):
-        test_idx = SEASONS.index(fold["test_season"])
+        test_idx = SEASONS.index(fold["validation_season"])
         train_idxs = [SEASONS.index(s) for s in fold["train_seasons"]]
         ok = all(idx < test_idx for idx in train_idxs)
-        print(f"  fold {i}: train {fold['train_seasons']} -> test {fold['test_season']}: "
+        print(f"  fold {i}: train {fold['train_seasons']} -> test {fold['validation_season']}: "
               f"{'OK' if ok else 'FAIL'}")
         assert ok, f"FAIL: fold {i} has a training season not strictly earlier than its test season."
     print("  PASS: every fold respects chronological ordering.")
@@ -185,7 +185,7 @@ def test_no_nan_reaches_logreg() -> None:
 
     for set_name in ("A", "B", "C"):
         X, _, meta = load_features(set_name)
-        splits = [(f"fold {i}", meta["season"].isin(f["train_seasons"]), meta["season"] == f["test_season"])
+        splits = [(f"fold {i}", meta["season"].isin(f["train_seasons"]), meta["season"] == f["validation_season"])
                   for i, f in enumerate(EXPANDING_WINDOW_FOLDS, start=1)]
         splits.append(("final", *final_split_masks(meta)))
         counts = []
@@ -333,12 +333,12 @@ def report(all_results: pd.DataFrame) -> None:
     _, y, meta = load_features("A")
     for i, fold in enumerate(EXPANDING_WINDOW_FOLDS, start=1):
         n_train = int(meta["season"].isin(fold["train_seasons"]).sum())
-        n_test = int((meta["season"] == fold["test_season"]).sum())
+        n_test = int((meta["season"] == fold["validation_season"]).sum())
         print(f"  fold {i}: train {fold['train_seasons']} ({n_train} rows), "
-              f"test {fold['test_season']} ({n_test} rows)")
+              f"test {fold['validation_season']} ({n_test} rows)")
 
     print("\n(c) home-win share per test season")
-    test_seasons = [f["test_season"] for f in EXPANDING_WINDOW_FOLDS]
+    test_seasons = [f["validation_season"] for f in EXPANDING_WINDOW_FOLDS]
     df_t = pd.DataFrame({"season": meta["season"], "target_home_win": y})
     per_season = df_t[df_t["season"].isin(test_seasons)].groupby("season")["target_home_win"].agg(
         ["mean", "sum", "count"]

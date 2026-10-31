@@ -13,10 +13,14 @@ good model.
 """
 
 import numpy as np
+from lightgbm import LGBMClassifier
 from sklearn.base import BaseEstimator, ClassifierMixin
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+
+from xgboost import XGBClassifier
 
 from src.constants import RANDOM_STATE
 
@@ -67,3 +71,42 @@ def logreg() -> Pipeline:
         ("scaler", StandardScaler()),
         ("logreg", LogisticRegression(C=1.0, max_iter=2000, random_state=RANDOM_STATE)),
     ])
+
+
+# Default-parameter tree models (src/analysis/final_evaluation.py). Trees
+# need no scaling, so no pipeline. Only n_estimators (random forest) and
+# verbose (LightGBM) differ from the library defaults -- no tuning yet.
+
+def random_forest() -> RandomForestClassifier:
+    return RandomForestClassifier(n_estimators=500, random_state=RANDOM_STATE)
+
+
+def xgboost() -> XGBClassifier:
+    return XGBClassifier(random_state=RANDOM_STATE)
+
+
+def lightgbm() -> LGBMClassifier:
+    return LGBMClassifier(random_state=RANDOM_STATE, verbose=-1)
+
+
+# Tuned models (src/analysis/tune_models.py). One builder for every tuned
+# model, so the tuning search, the final refit and later Stacking/Voting
+# (via results/tables/best_params.json) all build the model the same way.
+
+def tuned_model(model_name: str, params: dict, n_jobs: int = 1):
+    """Fresh, unfitted model `model_name` with hyperparameters `params`."""
+    params = dict(params)
+    if model_name == "random_forest":
+        return RandomForestClassifier(**params, random_state=RANDOM_STATE, n_jobs=n_jobs)
+    if model_name == "xgboost":
+        return XGBClassifier(**params, random_state=RANDOM_STATE, n_jobs=n_jobs)
+    if model_name == "lightgbm":
+        # num_leaves follows max_depth: the most leaves a tree that deep can have.
+        params["num_leaves"] = 2 ** params["max_depth"] - 1
+        return LGBMClassifier(**params, random_state=RANDOM_STATE, n_jobs=n_jobs, verbose=-1)
+    if model_name == "logreg":
+        return Pipeline([
+            ("scaler", StandardScaler()),
+            ("logreg", LogisticRegression(**params, max_iter=2000, random_state=RANDOM_STATE)),
+        ])
+    raise ValueError(f"unknown model {model_name!r}")
