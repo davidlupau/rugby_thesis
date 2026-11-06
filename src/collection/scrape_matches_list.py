@@ -2,7 +2,7 @@
 """
 Script to scrape match information from LNR Top 14 website.
 This script extracts match details for all rounds of regular season (1-26) for all seasons
-listed in the seasons.csv file and combines them with playoff matches from playoffs.csv.
+in constants.SEASONS and combines them with playoff matches from playoffs.csv.
 """
 
 import requests
@@ -17,20 +17,6 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).parent.parent))
 from constants import SEASONS, SCRAPING_CONFIG
 from utils import load_dataset, save_to_csv
-
-
-def get_project_root():
-    """
-    Get the project root directory path.
-    
-    Returns:
-        Path: The project root directory
-    """
-    # Go up two levels from src/collection/ to get to project root
-    return Path(__file__).parent.parent.parent
-
-
-
 
 
 def get_project_root():
@@ -159,7 +145,7 @@ def scrape_matches_for_round(season, round_num):
     Scrape match information for a specific season and round.
     
     Args:
-        season (str): Season in format 'YYYY-YYYY' (e.g., '2017-2018')
+        season (str): Season in format 'YYYY-YYYY' (e.g., '2021-2022')
         round_num (int): Round number (e.g., 17)
         
     Returns:
@@ -243,7 +229,11 @@ def scrape_matches_for_round(season, round_num):
 
 def scrape_matches_list():
     """
-    Main function to scrape and display match information for all seasons and rounds.
+    Scrape every season and round, add the playoff matches, apply the venue
+    overrides and save data/processed/matches_list.csv.
+
+    Returns:
+        pd.DataFrame: the saved match list
     """
     print("Scraping list of matches")
     all_matches = []
@@ -312,7 +302,7 @@ def scrape_matches_list():
             # Save to data/processed directory
             result = save_to_csv(df, 'matches_list.csv', 'processed')
             if result:
-                print(f"Successfully saved {len(all_matches)} matches to data/processed/matches.csv")
+                print(f"Successfully saved {len(all_matches)} matches to data/processed/matches_list.csv")
             else:
                 print("Failed to save matches data")
         except Exception as e:

@@ -106,7 +106,8 @@ def resample_indices(y: np.ndarray) -> list[np.ndarray]:
     return kept
 
 
-def paired_differences(y, probs) -> pd.DataFrame:
+def paired_differences(y, probs) -> tuple[pd.DataFrame, int]:
+    """Paired bootstrap differences for every RQ comparison. Returns (table, number of resamples used)."""
     resamples = resample_indices(y)
     # Each model scored once per resample; differences are then paired by resample.
     scores = {key: {m: np.array([METRIC_FUNCTIONS[m](y[i], p[i]) for i in resamples])

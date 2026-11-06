@@ -1,15 +1,14 @@
 """
-Model factories for the walking-skeleton pipeline (src/analysis/evaluate_models.py).
+Model factories for the analysis pipeline (final_evaluation.py, tune_models.py,
+ensembles.py).
 
-Each function here is a zero-argument factory returning a FRESH, unfitted
-scikit-learn estimator -- fresh matters because evaluate_models.py calls
-the factory once PER FOLD; reusing an already-fitted instance across folds
-would leak the previous fold's training data into the next fold's model.
-
-No tuning, no class weights -- fixed settings only, per the walking-
-skeleton brief. The goal here is a working pipeline every later model
-(including the eventual ensembles) can plug into the same way, not a
-good model.
+baseline_home, logreg, random_forest, xgboost and lightgbm are zero-argument
+factories with fixed default settings and no class weights. tuned_model()
+builds the same four models (not the baseline) with the hyperparameters it
+is given. Every call returns a FRESH, unfitted estimator -- fresh matters
+because tuning and stacking fit once PER FOLD; reusing an already-fitted
+instance across folds would leak the previous fold's training data into the
+next fold's model.
 """
 
 import numpy as np
@@ -50,6 +49,7 @@ class HomeWinRateBaseline(BaseEstimator, ClassifierMixin):
 
 
 def baseline_home() -> HomeWinRateBaseline:
+    """Fresh HomeWinRateBaseline."""
     return HomeWinRateBaseline()
 
 
@@ -65,7 +65,7 @@ def logreg() -> Pipeline:
     so X never has one. If an empty value ever reaches this pipeline,
     StandardScaler passes it through and LogisticRegression raises a
     ValueError -- a data problem stops the run instead of being filled in
-    silently (evaluate_models.py TEST (b)).
+    silently.
     """
     return Pipeline([
         ("scaler", StandardScaler()),
@@ -75,17 +75,21 @@ def logreg() -> Pipeline:
 
 # Default-parameter tree models (src/analysis/final_evaluation.py). Trees
 # need no scaling, so no pipeline. Only n_estimators (random forest) and
-# verbose (LightGBM) differ from the library defaults -- no tuning yet.
+# verbose (LightGBM) differ from the library defaults. Tuned versions come
+# from tuned_model() below.
 
 def random_forest() -> RandomForestClassifier:
+    """Random forest with 500 trees; every other setting is the library default."""
     return RandomForestClassifier(n_estimators=500, random_state=RANDOM_STATE)
 
 
 def xgboost() -> XGBClassifier:
+    """XGBoost with library defaults."""
     return XGBClassifier(random_state=RANDOM_STATE)
 
 
 def lightgbm() -> LGBMClassifier:
+    """LightGBM with library defaults (log output off)."""
     return LGBMClassifier(random_state=RANDOM_STATE, verbose=-1)
 
 

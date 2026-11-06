@@ -5,7 +5,8 @@ scrape_lnr_players.py run.
 retry_incomplete_matches()
     Retries timeout_unverified matches (confirmed_no_data matches are
     considered settled and excluded by default — see
-    src/constants.py::is_confirmed_dead and NO_STATS_TEXT in scrape_lnr.py
+    src/constants.py::is_confirmed_dead and verified_empty in
+    scrape_lnr.scrape_one_match
     for how that status actually gets assigned). Which matches time out
     varies run to run (server load, network conditions, browser session
     state), so this runs several retry passes in sequence by default,
@@ -157,6 +158,7 @@ def retry_incomplete_matches(include_confirmed_dead: bool = False, max_passes: i
 
 
 def retry_incomplete_players():
+    """Re-scrape the player profiles in player_urls.csv that are missing from players.csv."""
     print("\n" + "=" * 70)
     print("Retrying incomplete player profiles")
     print("=" * 70)

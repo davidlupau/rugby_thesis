@@ -61,11 +61,13 @@ N_JOBS = -1
 
 
 def load_best_params() -> dict:
+    """Tuned settings from best_params.json: {model: {set: params}}."""
     with open(BEST_PARAMS_PATH) as f:
         return json.load(f)
 
 
 def meta_model() -> Pipeline:
+    """Fresh, unfitted stacking meta model: StandardScaler -> LogisticRegression(C=STACKING_META_C)."""
     return Pipeline([
         ("scaler", StandardScaler()),
         ("logreg", LogisticRegression(C=STACKING_META_C, max_iter=2000, random_state=RANDOM_STATE)),
@@ -145,6 +147,7 @@ def run_set(set_name: str, best_params: dict) -> dict:
 
 
 def run_all() -> tuple[pd.DataFrame, pd.DataFrame, dict]:
+    """Voting and Stacking on sets A, B and C. Returns (results, predictions, per_set details)."""
     best_params = load_best_params()
     per_set = {}
     for set_name in FEATURE_SET_NAMES:

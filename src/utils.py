@@ -40,8 +40,8 @@ def load_dataset(folder_name: str, file_name: str) -> pd.DataFrame:
         pd.DataFrame: DataFrame containing the data from the CSV file, or None if error occurs
 
     Example:
-        df = load_dataset("processed", "matches.csv")
-        # Loads data/processed/matches.csv
+        df = load_dataset("processed", "matches_list.csv")
+        # Loads data/processed/matches_list.csv
     """
     print("\nLoading dataset...\n")
     try:
@@ -64,7 +64,7 @@ def load_dataset(folder_name: str, file_name: str) -> pd.DataFrame:
 
 def save_to_csv(data: pd.DataFrame, file_name: str, folder_name: str = None) -> Union[str, None]:
     """
-    Save analysis results to CSV file(s).
+    Save a DataFrame, or a dict of DataFrames, to CSV file(s) under data/.
 
     Can handle both single DataFrames and dictionaries of DataFrames.
     Automatically creates directories if they don't exist.
@@ -80,7 +80,7 @@ def save_to_csv(data: pd.DataFrame, file_name: str, folder_name: str = None) -> 
 
     Example:
         # Save single DataFrame
-        save_to_csv(df, "results.csv", "analysis_output")
+        save_to_csv(df, "results.csv", "processed")
         
         # Save multiple DataFrames (dict)
         save_to_csv({"train": train_df, "test": test_df}, "datasets", "processed")

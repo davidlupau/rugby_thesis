@@ -1,3 +1,8 @@
+"""
+Shared constants: seasons, scraping settings, the evaluation folds and final
+split, the feature sets, the tuning search spaces and the verified row counts
+the tests check against.
+"""
 
 
 # List of weather variables
@@ -39,7 +44,7 @@ TRANSLATIONS = {
 # models (random forests etc.) that actually need it.
 RANDOM_STATE = 42
 
-# Expanding-window evaluation folds (src/analysis/evaluate_models.py):
+# Expanding-window evaluation folds (src/analysis/tune_models.py, ensembles.py):
 # train on every season strictly before the validation season, one
 # validation season per fold, moving forward one season at a time. These
 # folds only ever validate on the 4 training seasons -- 2025-2026 is the
@@ -118,7 +123,7 @@ STACKING_META_C = 1.0
 # and the difference model_1 - model_2 is taken on each resample.
 PAIRED_BOOTSTRAP_METRICS = ["roc_auc", "log_loss"]
 
-# Final train/test split (src/analysis/evaluate_models.py run_final_split):
+# Final train/test split (src/analysis/final_evaluation.py run_final_split):
 # split by SEASON, never at random -- train on the 4 earlier seasons, test
 # on the most recent one, 2025-2026. Before load_features() drops the
 # no-history matches (see DROPPED_MATCH_REASONS): train 688 matches (15
@@ -266,7 +271,7 @@ def is_confirmed_dead(match_id) -> bool:
 
     This is a legacy/backfill check for incomplete-tracking rows saved
     before scrape_lnr.py could detect "verified empty" directly from a
-    live page load (see NO_STATS_TEXT in scrape_lnr.py). It must never be
+    live page load (see verified_empty in scrape_lnr.scrape_one_match). It must never be
     used to infer status from season, round, or any other match's outcome —
     only from an individual match's own verified result.
     """

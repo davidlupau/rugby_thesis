@@ -62,8 +62,7 @@ attribute an absence to.
 
 STEP 2 -- per-player weight (minutes-shrinkage)
 ------------------------------------------------
-No prior implementation of this existed in the codebase to reuse (checked:
-not in src/, not in git history). Formula as specified:
+Formula:
 
     shrunk_avg = (current_season_minutes_sum + K * prior_avg)
                  / (matches_played_so_far + K)
@@ -230,7 +229,8 @@ def _build_called_up_lookup(callups: pd.DataFrame, bridge: pd.DataFrame) -> dict
 
 def _build_season_history(pm: pd.DataFrame) -> tuple[dict, dict]:
     """
-    From player_minutes.csv (joined to matches_list for season/round):
+    From player_minutes.csv (joined to matches_list for season/round and to
+    kickoffs.py for the kickoff):
         rounds_by_player_season[(pid, season)] -> [(kickoff, minutes), ...] sorted
         season_avg[(pid, season)]               -> mean minutes/match that season
 
@@ -457,6 +457,7 @@ def compute_players_away(log_instances: list = None) -> pd.DataFrame:
 
 
 def calculate_players_away() -> pd.DataFrame:
+    """Build and save players_away.csv. Returns the table."""
     out = compute_players_away()
     save_to_csv(out, "players_away.csv", "processed")
     return out

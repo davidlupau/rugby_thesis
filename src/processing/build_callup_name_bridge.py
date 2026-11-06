@@ -35,7 +35,8 @@ absent). So one player_id can legitimately be reached from two rows --
 935 (this last pair via the manual-review merge). ~9 player_ids are hit by
 two call-up names each.
 
-Everything else is left unmatched (player_id null) with:
+Everything else has a null player_id (match_method "unmatched", or "ambiguous"
+when a normalized name maps to several players) with:
     likely_cause            best guess at why it did not match
     candidate_player_ids    concrete player_id(s) for manual review, when the
                             surname (or first+last) overlaps players.csv
@@ -65,25 +66,23 @@ Both are safe to assert directly: their Top 14 appearances are in
 player_minutes.csv (keyed by player_id, sourced from match rosters, not from
 the profile page) and their international call-ups are in player_callups.csv.
 No players.csv data is needed for them downstream — the absence calculation
-reads player_minutes.csv directly, and neither player has a prior season that
-would require the players.csv-sourced minutes-shrinkage baseline.
+reads player_minutes.csv directly.
 
-Like the manual_review tier, these two rows are NOT reproduced by re-running
-this script (it rebuilds from player_callups.csv + players.csv only) — they
-must be re-applied by hand, or via apply_callup_review_decisions.py if they
-are added to the review queue.
-
-UPDATE (2026-09): re-application is now automated by
-apply_manual_bridge_entries() below. It hardcodes both rows directly in
+Like the manual_review tier, these two rows are NOT reproduced by
+build_callup_name_bridge() alone (it rebuilds from player_callups.csv +
+players.csv only). They are re-applied by apply_manual_bridge_entries()
+below. It hardcodes both rows directly in
 code (not sourced from callup_review_queue.csv or any other file that could
 itself be wiped or regenerated) and is idempotent, so it is safe to call
 after every build_callup_name_bridge() run regardless of whether anything
 actually changed.
 
-The other 27 players in players_incomplete.csv have the same 302-removed
-profile pages but are left permanently unresolved: none is a confirmed
-international call-up whose absence feature depends on them, so a manual
-player_id assertion is not worth the risk.
+The other 29 players in players_incomplete.csv have the same 302-removed
+profile pages and are left unresolved. Two of them share a name with a
+call-up (checked by name only, 2026-11): player_id 1781 (2025-26) and 2678
+(2023 World Cup). Neither has a minutes row in that season, so bridging them
+would change little: 1781 would get weight 0.0 (no prior season), 2678 about
+0.02 on the coefficient of Bayonne's rounds 1-3 matches.
 
 Output grain: one row per unique player_name in player_callups.csv.
 This script does NOT modify player_callups.csv.
@@ -125,6 +124,7 @@ def _norm_tight(s: str) -> str:
 
 
 def build_callup_name_bridge() -> pd.DataFrame:
+    """Build callup_name_bridge.csv from scratch (see module docstring). Returns the bridge."""
     callups = load_dataset("processed", "player_callups.csv")
     players = load_dataset("processed", "players.csv")
 

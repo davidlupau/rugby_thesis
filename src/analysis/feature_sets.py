@@ -8,7 +8,7 @@ Read-only on data/final/top14_features.csv. Does not modify it, and does
 not modify build_rolling_features.py or any constant it owns -- ROLL_STATS/
 FEATURES_A/B/C/EXCLUDED all live in src/constants.py (added 2026-10), kept
 in sync with the rolling module's actual output columns by guard tests
-here, not by a shared import (see constants.py's ROLL_STATS docstring).
+here, not by a shared import (see the comments around ROLL_STATS in constants.py).
 
 Feature sets (src/constants.py):
     FEATURES_A (54) -- team performance: rolling stats, form, position.
@@ -36,7 +36,7 @@ load_features(set_name) returns (X, y, meta): X is the feature matrix for
 "A"/"B"/"C" only (never match identifiers), y is target_home_win, meta is
 match_id/match_date/season/round/home_team/away_team in the SAME row
 order as X and y, kept separate so it is never mistaken for a feature --
-intended for a later step to split by season.
+used to split by season (final_evaluation.final_split_masks).
 
 Run standalone (tests + report; writes only
 data/final/dropped_first_matches.csv, the record of the dropped matches)
@@ -121,9 +121,8 @@ def load_features(set_name: str) -> tuple[pd.DataFrame, pd.Series, pd.DataFrame]
         X    -- df[FEATURE_SETS[set_name]], original row order, no NaN.
         y    -- target_home_win, same row order as X.
         meta -- match_id/match_date/season/round/home_team/away_team,
-                same row order as X. Never part of X; kept separate so a
-                later step can split by season without it being mistaken
-                for a feature.
+                same row order as X. Never part of X; kept separate so the
+                split by season never mistakes it for a feature.
     """
     if set_name not in FEATURE_SETS:
         raise ValueError(f"unknown feature set {set_name!r}, expected one of {list(FEATURE_SETS)}")

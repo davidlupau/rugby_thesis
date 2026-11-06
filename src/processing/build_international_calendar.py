@@ -109,6 +109,7 @@ def _attach_match_dates(matches_list: pd.DataFrame,
 
 
 def build_international_calendar() -> pd.DataFrame:
+    """Build and save international_calendar.csv (see module docstring). Returns the table."""
     windows = load_dataset("reference", "international_windows.csv")
     matches_list = load_dataset("processed", "matches_list.csv")
     match_stats = load_dataset("processed", "matches_stats_final.csv")

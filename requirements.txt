@@ -1,10 +1,30 @@
+# Tested with Python 3.13.3. Install with: pip install -r requirements.txt
+#
+# Also needed, but pip cannot install these:
+#   - Google Chrome, for the Selenium scrapers (webdriver-manager fetches the
+#     matching driver on first use, so the first run needs internet access)
+#   - macOS only: brew install libomp, for XGBoost and LightGBM
+
+# Data
 pandas==2.3.3
 numpy==2.3.5
+
+# Scraping
 requests==2.32.5
 beautifulsoup4==4.14.2
 selenium==4.38.0
 webdriver-manager==4.0.2
+
+# Robots.txt check (scripts/check_robots.py)
+protego==0.7.0
+
+# Modelling. scipy is pulled in by scikit-learn and is pinned here so that a
+# fresh install uses the same numerical stack.
 scikit-learn==1.7.2
+scipy==1.18.1
+joblib==1.6.0
 xgboost==3.4.1
 lightgbm==4.7.0
+
+# Figures
 matplotlib==3.11.2

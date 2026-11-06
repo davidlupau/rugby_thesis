@@ -18,6 +18,11 @@ pip install -r requirements.txt
 (Any environment manager works — conda, pyenv, etc. — as long as the
 packages in `requirements.txt` end up installed.)
 
+Tested with Python 3.13.3. Two things pip cannot install:
+
+- Google Chrome, for the Selenium scrapers.
+- On macOS, `brew install libomp`, for XGBoost and LightGBM.
+
 ## Running the pipeline
 
 ```
@@ -35,6 +40,26 @@ populated), use:
 
 ```
 python assemble_final_dataset.py
+```
+
+A full rebuild also needs `data/processed/callup_review_queue.csv`, the
+hand-reviewed call-up matches. The pipeline reads this file in stage 5 and
+does not create it, and it is not in the repository (`data/processed/` is
+ignored by git).
+
+## Running the analysis
+
+After the dataset is built, run these in order from the project root:
+
+```
+python -m src.analysis.build_rolling_features
+python -m src.analysis.feature_sets
+python -m src.analysis.leakage_guards
+python -m src.analysis.final_evaluation
+python -m src.analysis.tune_models
+python -m src.analysis.ensembles
+python -m src.analysis.final_results
+python -m src.analysis.results_extras
 ```
 
 ## Output
@@ -102,7 +127,8 @@ User agents:
   most likely collected on 27 to 30 August with browser like user agents. This
   is based on scripts/check_robots.py, which lists the user agents the
   scrapers used at the time of the robots.txt check, and on the old copy
-  src/scrape_lnr_players.py, which still contains a Chrome user agent. The
+  src/scrape_lnr_players.py (deleted since, still in commit 50b28b0), which
+  contains a Chrome user agent. The
   collection happened before the first commit (20 September 2026), so git
   cannot confirm it.
 - Wikipedia was scraped with a browser like user agent

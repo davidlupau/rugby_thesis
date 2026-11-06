@@ -36,10 +36,10 @@ slugs (not the "access(1)/QF(2)/SF(2)/F(1)" guess this started from):
 DATA-QUALITY ISSUE FOUND, RESOLVED VIA FALLBACK (not silently patched)
 ------------------------------------------------------------------------
 62 round<=26 matches are missing entirely from matches_stats_final.csv
-(dropped_matches_log.csv's Rule A "missing_data"): 60 in 2022-2023 --
+(dropped_matches_log.csv): 60 in 2022-2023 under Rule A "missing_data" --
 56 in the well-documented rounds-11-18 gap + 4 of round 10's 7 (match_ids
-64, 65, 66, 68 and 71-126) -- plus 2 in 2023-2024 rounds 1-2 (match_ids
-10255, 10265). Every one of these 62 IS present with a
+64, 65, 66, 68 and 71-126) -- plus 2 in 2023-2024 rounds 1-2 under Rule B
+"all_zero_stats" (match_ids 10255, 10265). Every one of these 62 IS present with a
 real, non-null home_score/away_score in regular_season_stats.csv -- so
 score/played/won/drawn/lost/points_for/points_against are fully
 recoverable via fallback for standings purposes specifically. This does
@@ -123,10 +123,9 @@ Cold start: rounds 2-5 use whatever matches have actually been played
 so far (a 1-, 2-, 3-, or 4-match partial window) rather than padding to
 a fixed 5. Round 1 has no prior matches at all -- NaN, not an imputed
 league-average or any other proxy (an explicit design decision: a proxy
-here would itself be a mild look-ahead-adjacent choice). NaN handling
-for downstream sklearn models (RandomForestClassifier does not accept
-NaN natively; XGBoost/LightGBM do) is explicitly DEFERRED to the
-ML-analysis phase, not resolved in this script.
+here would itself be a mild look-ahead-adjacent choice). These NaNs are
+not resolved in this script: load_features() in
+src/analysis/feature_sets.py drops those matches, with no imputation.
 
 STEP 3 -- position (home_position / away_position)
 -------------------------------------------------------
@@ -161,19 +160,19 @@ ANY of the four boundaries (5 = max points in a single match: 4 for a
 win + 1 try bonus; a losing bonus point cannot combine with a win),
 else 0.
 
-Because the Top 14 regular season is a balanced round-robin, every team
-has an IDENTICAL number of matches remaining at any given round -- this
-makes the reachability test exact mathematical elimination for that
-boundary, not an approximation. Worth stating explicitly since it is a
-stronger property than the formula looks like at first glance.
+The Top 14 regular season is a balanced round-robin, so teams have the
+same number of matches remaining unless a postponed match has left one
+with a game in hand -- hence the per-team remaining above. The test is a
+reachability check on the points gap, not a full elimination calculation:
+it does not look at head-to-head fixtures or the other teams' results.
 
 Early in a season this reads has_stakes=1 for nearly every team on
-nearly every boundary (rounds_remaining * 5 is large when most of the
+nearly every boundary (remaining * 5 is large when most of the
 season is still ahead) -- expected behavior, not a bug. The feature
 only starts discriminating in the back third of the season.
 
 Playoff / knockout matches (round 27-30) -- NOT run through the
-reachability formula at all, on purpose. rounds_remaining = 0 there
+reachability formula at all, on purpose. remaining = 0 there
 collapses every gap to "unreachable", which reads as "no stakes" --
 but that answers a question (is this team still alive in the
 regular-season race) that no longer applies once the regular season has
@@ -187,8 +186,9 @@ highest-stakes match of its season) and the Pro D2 side has promotion
 on the line -- both real, both hardcoded to 1, regardless of which side
 has any standings data behind it.
 
-Round/position/form for round 27-29: frozen at the as_of_round=27 state
-(see STEP 1). Round 30: NaN for both, both sides -- there is no Top 14
+Position and form for rounds 27-29: frozen at the end of the regular
+season (position at as_of_round=27, see STEP 1; form over the last up to
+5 regular-season matches). Round 30: NaN for both, both sides -- there is no Top 14
 standings data to compute a form/position value from for the Pro D2
 side (it isn't in this league), and the Top 14 side isn't given a
 carried-over value either, unlike rounds 27-29 -- reusing the same NaN
@@ -487,6 +487,7 @@ def _compute_stakes_regular_season(season, as_of_round, team, rank_of, points_of
 
 def build_standings_features(results: pd.DataFrame, standings: pd.DataFrame,
                               matches_list: pd.DataFrame, cutoffs: dict) -> pd.DataFrame:
+    """One row per match with home/away form, position and has_stakes (see STEPS 2-4 of the module docstring)."""
     rank_of = _team_rank_lookup(standings)
     points_of = _team_points_lookup(standings)
     team_at_rank = _rank_team_lookup(standings)
@@ -589,6 +590,7 @@ def build_standings_features(results: pd.DataFrame, standings: pd.DataFrame,
 
 
 def calculate_standings():
+    """Build and save standings_by_round.csv and standings_features.csv. Returns (standings, features)."""
     matches_list = load_dataset("processed", "matches_list.csv")
     results = _load_regular_season_results()
     cutoffs = round_cutoffs(matches_list, load_kickoffs())

@@ -3,10 +3,9 @@ Final-split evaluation: fit every model on the 4 training seasons
 (2021-22 to 2024-25, 656 matches) and score it on the held-out 2025-26
 season (175 matches), with 95% bootstrap intervals on the test set.
 
-This run uses DEFAULT parameters only (src/analysis/train_models.py) --
-a first rough result, not the final one: no tuning yet. The tuning step
-will use the expanding-window folds (src/constants.py
-EXPANDING_WINDOW_FOLDS) on the training seasons only. Nothing here
+This run uses DEFAULT parameters only (src/analysis/train_models.py), as a
+reference. Tuning is done in tune_models.py, and final_results.py builds
+the final table (from this run it takes only the baseline). Nothing here
 looks at the test set to make a choice: the models, their settings and
 the feature sets are fixed before the test rows are scored.
 

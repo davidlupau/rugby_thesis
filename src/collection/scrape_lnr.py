@@ -9,17 +9,19 @@ Requirements:
 
 Usage:
     import pandas as pd
-    from scrape_lnr import scrape_lnr
+    from src.collection.scrape_lnr import scrape_lnr
 
-    matches_df = pd.read_csv("data/matches.csv")
-    stats_df = scrape_lnr(matches_df, output_csv="data/match_stats.csv")
+    matches_df = pd.read_csv("data/processed/matches_list.csv")
+    stats_df = scrape_lnr(matches_df, output_csv="regular_season_stats.csv")
 
 Expected columns in input DataFrame:
     - match_id:  e.g. "10954"
     - url:       e.g. "https://top14.lnr.fr/feuille-de-match/2024-2025/j12/10954-paris-perpignan"
                  The compositions and statistics pages are derived by appending
                  "/compositions" and "/statistiques-du-match" to this base URL.
-    - season:    e.g. "2024-2025"  (used only for bonus point calculation)
+    - season:    e.g. "2024-2025"  (for logs and incomplete-match tracking; also
+                 passed to calculate_bonus_points, which no longer branches on it)
+    - round, home_team, away_team
 """
 
 import pandas as pd
@@ -685,28 +687,26 @@ def scrape_lnr(
     """
     Scrape LNR match statistics for all matches in the input DataFrame.
 
-    This is the only function to import from your main script.
+    Public entry point of this module. Writes output_csv, merges the player
+    URLs it finds into player_urls.csv, and saves progress every 10 matches.
 
     Args:
         matches_df:   DataFrame with columns: match_id, url, season, round,
                       home_team, away_team
-        output_csv:   Path to save match-level stats CSV
-
+        output_csv:   File name for the match-level stats, inside data/processed/
         delay:        Seconds between requests
         headless:     Run Chrome without a visible window
         save_incomplete: Save a _incomplete.csv for matches with missing fields
 
     Returns:
-        Tuple of:
-            - match stats DataFrame  (one row per match)
-            - player records DataFrame  (one row per player per match)
+        Match stats DataFrame (one row per match)
 
     Example:
-        from scrape_lnr import scrape_lnr
+        from src.collection.scrape_lnr import scrape_lnr
         import pandas as pd
 
-        matches = pd.read_csv("data/matches.csv")
-        stats_df, players_df = scrape_lnr(matches)
+        matches = pd.read_csv("data/processed/matches_list.csv")
+        stats_df = scrape_lnr(matches)
     """
     required = {'match_id', 'url', 'season', 'round', 'home_team', 'away_team'}
     missing_cols = required - set(matches_df.columns)

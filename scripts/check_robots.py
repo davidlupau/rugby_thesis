@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """
 Check every URL the scraping pipeline (src/collection/) actually requests
-against top14.lnr.fr's robots.txt, and save a dated copy of that robots.txt
-as evidence.
+against the robots.txt of top14.lnr.fr, and the player URLs served from
+prod2.lnr.fr against that host's own robots.txt. Saves a dated copy of both
+files as evidence.
 
 This script does NOT modify any scraper code and does NOT modify any data
 file — it only reads data/processed/ and data/reference/ CSVs that the real
-pipeline already produced/consumes, and writes one dated snapshot of
-robots.txt to docs/.
+pipeline already produced/consumes, and writes two dated robots.txt
+snapshots to docs/.
 
-Requires: pip install protego
+Requires: pip install protego (not in requirements.txt: only this script
+uses it)
 (urllib.robotparser is deliberately NOT used — it does not understand the
 '*' wildcards LNR's robots.txt uses in paths like '/face-a-face/*' or
 '/recherche?q=*'.)
@@ -65,6 +67,7 @@ CONTROL_URLS = [
 
 
 def download_robots_txt(url: str = ROBOTS_URL, user_agent: str = UA_ROUND_PAGES) -> str:
+    """Fetch a robots.txt and return its text; raises on an HTTP error."""
     headers = {"User-Agent": user_agent}
     resp = requests.get(url, headers=headers, timeout=10)
     resp.raise_for_status()
@@ -72,6 +75,7 @@ def download_robots_txt(url: str = ROBOTS_URL, user_agent: str = UA_ROUND_PAGES)
 
 
 def save_dated_copy(content: str, prefix: str = "robots_lnr") -> Path:
+    """Write content to docs/<prefix>_<today>.txt and return that path."""
     docs_dir = PROJECT_ROOT / "docs"
     docs_dir.mkdir(exist_ok=True)
     today = date.today().isoformat()
@@ -81,6 +85,7 @@ def save_dated_copy(content: str, prefix: str = "robots_lnr") -> Path:
 
 
 def load_dataset(folder: str, filename: str) -> pd.DataFrame:
+    """Read data/<folder>/<filename>; raises FileNotFoundError if it is missing."""
     path = PROJECT_ROOT / "data" / folder / filename
     if not path.exists():
         raise FileNotFoundError(f"Required data file not found: {path}")
@@ -142,10 +147,12 @@ def build_player_profile_urls() -> tuple:
 
 
 def check_urls(robots: Protego, urls: list, user_agent: str) -> list:
+    """The URLs in urls that robots does not allow for user_agent."""
     return [u for u in urls if not robots.can_fetch(u, user_agent)]
 
 
 def main() -> int:
+    """Run every check. Returns exit code 0 if nothing is blocked, 1 otherwise."""
     print(f"Fetching {ROBOTS_URL} with User-Agent: {UA_ROUND_PAGES!r}")
     content = download_robots_txt()
     saved_path = save_dated_copy(content)

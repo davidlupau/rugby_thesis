@@ -53,6 +53,7 @@ NEUTRAL_ROUNDS = {28, 29}
 
 
 def haversine_km(lat1, lon1, lat2, lon2):
+    """Great-circle distance between two coordinates, in km."""
     phi1, phi2 = math.radians(lat1), math.radians(lat2)
     dphi = math.radians(lat2 - lat1)
     dlambda = math.radians(lon2 - lon1)
@@ -83,6 +84,7 @@ def _check_unmatched_venues(matches, team_venue, venue_coords):
 
 
 def calculate_travel() -> pd.DataFrame:
+    """Build and save travel.csv (see module docstring). Returns the table."""
     matches = load_dataset("processed", "matches_list.csv")
     teams = load_dataset("reference", "teams.csv")
     venues = load_dataset("reference", "venues.csv")

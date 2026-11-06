@@ -10,7 +10,7 @@ season). "A smaller round number" is NOT the rule: a postponed match keeps
 its original round number but is played weeks later, e.g. 2025-26 round 3
 Toulon v La Rochelle (match_id 11325, played 2025-11-08, after rounds 4-9)
 and 2021-22 round 13 (match_ids 9827-9830, played 11-12 Feb 2022, after
-rounds 14-16). Comparing against the round's first kickoff (not M's own
+rounds 14-17 had started). Comparing against the round's first kickoff (not M's own
 kickoff) keeps the round-level design: every match of a round sees the
 same history.
 

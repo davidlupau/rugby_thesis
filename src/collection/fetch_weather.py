@@ -91,8 +91,9 @@ def fetch_weather_for_match(match_id: str, date: str, time: str, latitude: float
     """
     Fetch weather data for a single match at kickoff time.
 
-    Uses the Open-Meteo API to retrieve historical weather data for the exact
-    kickoff time of a match based on venue coordinates.
+    Uses the Open-Meteo API to retrieve historical weather data for the hour of
+    kickoff (minutes are ignored: 15:30 uses the 15:00 value), based on venue
+    coordinates.
 
     Args:
         match_id (str/int): Match identifier for logging

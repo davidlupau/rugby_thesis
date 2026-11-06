@@ -9,7 +9,8 @@ Hyperparameter tuning, then one refit and one test.
    validate s2, train s1+s2 / validate s3, train s1+s2+s3 / validate s4.
 3. Keeps, per model and set, the setting with the best MEAN
    TUNING_SELECTION_METRIC (log loss) over the 3 validation seasons.
-   The test season (2025-2026) is never loaded into the search.
+   The test season (2025-2026) never reaches the search: load_training_rows
+   removes it first.
 4. Refits that setting on all 4 training seasons (656 rows), predicts
    the 175 test matches once, and scores them with compute_metrics and
    bootstrap_intervals from final_evaluation.py.
@@ -68,6 +69,7 @@ N_JOBS = -1
 # ---------------------------------------------------------------------------
 
 def _draw_value(rng: np.random.Generator, spec: tuple):
+    """One random value from a search-space entry (fixed, choice, int, uniform or log_uniform)."""
     kind = spec[0]
     if kind == "fixed":
         return spec[1]
@@ -91,6 +93,7 @@ def draw_settings(model_name: str) -> list[dict]:
 
 
 def setting_text(params: dict) -> str:
+    """A setting as sorted JSON text, for the output tables."""
     return json.dumps(params, sort_keys=True)
 
 
@@ -162,6 +165,7 @@ def pick_best(draws: pd.DataFrame) -> pd.Series:
 # ---------------------------------------------------------------------------
 
 def refit_and_test(model_name: str, set_name: str, params: dict) -> tuple[dict, pd.DataFrame]:
+    """Refit one setting on all training seasons and score the test season once. Returns (results_row, predictions)."""
     X, y, meta = load_features(set_name)
     train_mask, test_mask = final_split_masks(meta)
 
@@ -190,6 +194,7 @@ def refit_and_test(model_name: str, set_name: str, params: dict) -> tuple[dict, 
 
 
 def run_all():
+    """Search, pick and test every model on every set. Returns (draws, results, predictions, best_params, seen_ids)."""
     if TUNING_SELECTION_METRIC not in LOWER_IS_BETTER:
         raise ValueError(f"TUNING_SELECTION_METRIC must be one of {list(LOWER_IS_BETTER)}, "
                          f"got {TUNING_SELECTION_METRIC!r}")

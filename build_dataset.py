@@ -18,11 +18,13 @@ Function definitions live in src/ — this file just orchestrates them:
 Outputs (data/processed/):
     matches_list.csv            — raw fixture list, regular season + playoffs
     regular_season_stats.csv, playoff_stats.csv — raw per-match stats
+    player_urls.csv             — unique player profile URLs
     players.csv                 — deduped player registry
     player_callups.csv          — international call-ups from Wikipedia
     matches_stats_raw.csv       — regular+playoff merged, pre-cleaning (for reference)
     matches_stats_final.csv     — cleaned, analysis-ready match table
     dropped_matches_log.csv     — every row dropped during cleaning, with reason
+    *_incomplete*.csv           — failure tracking for matches, players and minutes
     weather.csv                 — kickoff-time weather per match, from Open-Meteo
     international_calendar.csv  — flagged Top 14 rounds per international competition
     callup_name_bridge.csv      — call-up name -> player_id match
@@ -66,7 +68,8 @@ NOTE -- callup_name_bridge.csv has hand-curated rows that build_callup_name_brid
 alone does NOT reproduce on a fresh rebuild (see that module's own
 docstring). STAGE 5 restores both automatically, in either order:
     - "manual_review" tier (53 rows) via apply_callup_review_decisions(),
-      reading callup_review_queue.csv
+      reading callup_review_queue.csv (a hand-reviewed input: this pipeline
+      never regenerates it)
     - "manual_entry_profile_removed" tier -- Timani (11434) and Takulua (86)
       -- via apply_manual_bridge_entries(), hardcoded in that function so it
       survives even if callup_review_queue.csv itself is wiped
@@ -103,6 +106,7 @@ from assemble_final_dataset import assemble_final_dataset
 
 
 def scrape_all():
+    """STAGE 1: scrape the match list, match stats and player registry."""
     print("=" * 70)
     print("STAGE 1 — Scraping raw data")
     print("=" * 70)
@@ -122,6 +126,7 @@ def scrape_all():
 
 
 def main():
+    """Run every stage of the pipeline in order (see the STAGE banners)."""
     scrape_all()
 
     print("\n" + "=" * 70)

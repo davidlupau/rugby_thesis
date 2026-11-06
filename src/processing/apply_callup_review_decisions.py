@@ -16,8 +16,8 @@ build_callup_name_bridge.py, which rebuilds the bridge from scratch and has
 no knowledge of the decisions.
 
 ENCODING: callup_review_queue.csv is round-tripped through a spreadsheet
-(Numbers / OnlyOffice), which adds a UTF-8 BOM to the header
-("\\ufeffplayer_name") and, with Numbers, ";" delimiters. It is read here
+(Numbers / OnlyOffice): OnlyOffice adds a UTF-8 BOM to the header
+("\\ufeffplayer_name"), Numbers uses ";" delimiters. It is read here
 with encoding="utf-8-sig" and a delimiter sniff, and the column names are
 stripped. Any other CSV coming back from those tools needs the same check.
 """
@@ -45,6 +45,7 @@ def _read_reviewed_queue() -> pd.DataFrame:
 
 
 def apply_callup_review_decisions() -> pd.DataFrame:
+    """Apply the reviewed decisions to callup_name_bridge.csv (see module docstring). Returns the bridge."""
     bridge = load_dataset("processed", BRIDGE)
     queue = _read_reviewed_queue()
 

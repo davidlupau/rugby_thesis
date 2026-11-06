@@ -69,6 +69,7 @@ SET_STYLE = {
 
 
 def read_csv(path: str) -> pd.DataFrame:
+    """Read a results table with its text values and exact floats intact."""
     # keep_default_na=False keeps the baseline's set "n/a" as text;
     # round_trip reads every float back exactly as it was written.
     return pd.read_csv(path, keep_default_na=False, float_precision="round_trip")
@@ -79,6 +80,7 @@ def read_csv(path: str) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 def append_ensemble_minus_logreg() -> pd.DataFrame:
+    """Item 1 of the module docstring. Appends the new rows to paired_differences.csv and returns them."""
     with open(PAIRED_PATH) as f:
         lines = f.read().splitlines()
     # Old lines as raw text (header + every row not from an earlier run of this step).
@@ -121,6 +123,7 @@ def append_ensemble_minus_logreg() -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 def validation_baseline() -> pd.DataFrame:
+    """Item 2 of the module docstring: one row per validation season, plus a mean row."""
     X, y, meta = load_features("C")
     train_mask, _ = final_split_masks(meta)
     y, meta = y[train_mask], meta[train_mask]  # training seasons only
@@ -160,6 +163,7 @@ def validation_baseline() -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 def feature_descriptives() -> pd.DataFrame:
+    """Item 3 of the module docstring: one row per split and feature."""
     X, _, meta = load_features("C")
     train_mask, test_mask = final_split_masks(meta)
     assert train_mask.sum() == N_TRAIN_MATCHES and test_mask.sum() == N_TEST_MATCHES
@@ -205,6 +209,7 @@ def _plotted_points(ax) -> list[tuple[float, float, float]]:
 
 
 def fig_metric(metric: str, label: str, reference: float, filename: str) -> None:
+    """Save one figure: `metric` with 95% intervals per model and set, the baseline, and a dashed line at `reference`."""
     results = read_csv(FINAL_RESULTS_PATH)
     base = results[results["model"] == "baseline_home"].iloc[0]
 
@@ -240,6 +245,7 @@ def fig_metric(metric: str, label: str, reference: float, filename: str) -> None
 
 
 def fig_set_differences(filename: str) -> None:
+    """Save the two-panel figure of the RQ2 and RQ3 paired differences in test log loss."""
     paired = read_csv(PAIRED_PATH)
     paired = paired[paired["metric"] == "log_loss"]
     panels = [("RQ2: B - A", "RQ2: set B minus set A"), ("RQ3: C - B", "RQ3: set C minus set B")]

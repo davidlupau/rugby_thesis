@@ -13,13 +13,7 @@ currently 5) matches, computed strictly before this one.
 Read-only on data/final/top14_complete.csv. Writes
 data/final/top14_features.csv only -- top14_complete.csv is never modified.
 
-Not wired into main.py: that file imports a module (`data_processing`)
-that no longer exists anywhere in src/ and cannot currently run at all.
-It predates the src/processing/ pipeline architecture and is dead code,
-not the project's real entry point (see README.md -- that's
-build_dataset.py / assemble_final_dataset.py). Left untouched on purpose
-(2026-10 conversation) -- it will be rewritten when the ML/training phase
-starts. Run this module standalone with:
+Run this module standalone with:
 
     python3 -m src.analysis.build_rolling_features
 
@@ -361,8 +355,8 @@ def hand_check(appearances: pd.DataFrame, team: str = "Stade Toulousain",
 
 def report_2022_23_gap(appearances: pd.DataFrame) -> None:
     """
-    Item 8 -- report only, do not fix. See the module docstring's STEP 1/2
-    and the 2026-10 conversation: calculate_standings.py patches the
+    Report only, changes nothing. See the module docstring's STEP 1/2:
+    calculate_standings.py patches the
     2022-23 rounds 10-18 gap internally (regular_season_stats.csv
     fallback), so home_form/home_position see a continuous round-by-round
     history straight through it. top14_complete.csv has no such patch --

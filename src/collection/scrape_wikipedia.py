@@ -1,3 +1,11 @@
+"""
+Scrape international call-ups from Wikipedia, one page per window in
+data/reference/international_windows.csv.
+
+Output: data/processed/player_callups.csv
+    player_name, int_window_id, season, competition
+"""
+
 import requests
 import pandas as pd
 from bs4 import BeautifulSoup
@@ -133,6 +141,7 @@ _PARSER_BY_COMPETITION: dict[str, Callable[[BeautifulSoup], Set[str]]] = {
 
 
 def _normalise(competition: str) -> str:
+    """Lower-case, stripped competition name, for comparing competition labels."""
     return str(competition).strip().lower()
 
 

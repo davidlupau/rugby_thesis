@@ -21,20 +21,22 @@ Phase 2 — Scrape player profile pages
 
 OUTPUT CSV COLUMNS
 ------------------
-    first_name, last_name, full_name, nationality,
-    2017-2018_team, 2017-2018_avg_min,
-    2018-2019_team, 2018-2019_avg_min,
-    2021-2022_team, 2021-2022_avg_min,
-    2022-2023_team, 2022-2023_avg_min,
-    2023-2024_team, 2023-2024_avg_min,
-    2024-2025_team, 2024-2025_avg_min
+    first_name, last_name, full_name, nationality, player_url,
+    then {season}_team, {season}_avg_min for each season in constants.SEASONS
+    (2021-2022 to 2025-2026)
+
+PLAYER MINUTES
+--------------
+scrape_player_minutes() is a separate step, run later in the pipeline: it reads
+each match's "Statistiques de tous les joueurs" section.
+    Output: player_minutes.csv (match_id, player_id, team, minutes_played).
 
 USAGE
 -----
     import pandas as pd
-    from scrape_lnr_players import scrape_player_registry
+    from src.collection.scrape_lnr_players import scrape_player_registry
 
-    df_matches_list = pd.read_csv("data/matches.csv")
+    df_matches_list = pd.read_csv("data/processed/matches_list.csv")
     players_df = scrape_player_registry(df_matches_list)
 
 REQUIREMENTS
@@ -203,7 +205,7 @@ def get_soup_simple(
     Load a player profile page, expand ALL hidden career seasons, then return
     BeautifulSoup over the fully-rendered DOM.
 
-    Changes vs. original:
+    Beyond a plain page load:
       - Secondary WebDriverWait for 'history-season-line' (career section
         loads after the heading via a separate Vue component).
       - _expand_career_history() JS-clicks "Afficher les 5 suivants" until
@@ -304,10 +306,9 @@ def phase1_collect_urls(
         output_csv:  Path to save the list of unique player URLs
         delay:       Seconds between page requests
         headless:    Run Chrome headlessly
-        resume:      If True and output_csv already exists, load it and skip
-                     matches whose players are already partially collected.
-                     Note: because we only store URLs (not which match they came
-                     from), resuming means we re-scrape any match not yet seen.
+        resume:      If True and output_csv already exists, keep its URLs and add
+                     new ones. Every match is still visited, because only URLs
+                     are stored (not which match they came from).
                      Set to False for a clean run.
 
     Returns:
@@ -636,7 +637,8 @@ def scrape_player_profile(driver, player_url: str, delay: float) -> Optional[dic
         delay:       Seconds to wait before loading
 
     Returns:
-        Dict with first_name, last_name, nationality, and season columns,
+        Dict with player_url, first_name, last_name, full_name, nationality,
+        and season columns,
         or None on failure.
     """
     soup = get_soup_simple(driver, player_url, "player-heading", delay)
@@ -683,6 +685,9 @@ def scrape_player_profile(driver, player_url: str, delay: float) -> Optional[dic
 
 
 MANUAL_REVIEW_THRESHOLD = 3  # fail this many times on the same URL -> flag for manual inspection
+# Evidence columns in players_incomplete.csv, added by the manual profile check
+# of 2026-09. Not set by this scraper, only carried over when it rewrites the file.
+INCOMPLETE_DETAIL_COLUMNS = ["last_error", "last_attempt_utc"]
 
 
 def phase2_scrape_profiles(
@@ -700,7 +705,9 @@ def phase2_scrape_profiles(
         df_urls:        DataFrame with a single column 'player_url'
         output_csv:      Path to save the player registry CSV
         incomplete_csv:  Path to the persistent failure-tracking CSV (player_url,
-                         player_id, fail_count, status). Failures accumulate a
+                         player_id, fail_count, status, plus last_error and
+                         last_attempt_utc, which are carried over unchanged).
+                         Failures accumulate a
                          fail_count across calls; a URL that keeps failing past
                          MANUAL_REVIEW_THRESHOLD attempts is flagged
                          "manual_review_needed" instead of "timeout", since a
@@ -732,11 +739,15 @@ def phase2_scrape_profiles(
 
     # Prior fail counts, keyed by player_id, carried over from earlier runs
     fail_counts: dict = {}
+    failure_details: dict = {}
     incomplete_path = _resolve_processed_path(incomplete_csv)
     if incomplete_path.exists():
         existing_incomplete = pd.read_csv(incomplete_path)
         for _, r in existing_incomplete.iterrows():
             fail_counts[str(r["player_id"])] = int(r["fail_count"])
+            failure_details[str(r["player_id"])] = {
+                col: r.get(col) for col in INCOMPLETE_DETAIL_COLUMNS
+            }
 
     todo = [u for u in urls if extract_player_id(u) not in already_done_ids]
     logger.info(f"  {len(todo)} players left to scrape")
@@ -800,9 +811,11 @@ def phase2_scrape_profiles(
             "player_id":   pid,
             "fail_count":  count,
             "status":      status,
+            **failure_details.get(pid, {}),
         })
     df_incomplete = pd.DataFrame(
-        incomplete_records, columns=["player_url", "player_id", "fail_count", "status"]
+        incomplete_records,
+        columns=["player_url", "player_id", "fail_count", "status", *INCOMPLETE_DETAIL_COLUMNS],
     )
     save_to_csv(df_incomplete, incomplete_csv, "processed")
     logger.info(f"  {len(df_incomplete)} players still failing, saved to {incomplete_csv}")
@@ -821,7 +834,7 @@ def _save_players(records: list, output_csv: str) -> pd.DataFrame:
     Build the wide-format DataFrame from raw records and save to CSV.
 
     The column order is fixed:
-        first_name, last_name, nationality, player_url,
+        first_name, last_name, full_name, nationality, player_url,
         [for each TARGET_SEASON in chronological order:]
             {season}_team, {season}_avg_min
     """
@@ -872,16 +885,17 @@ def scrape_player_registry(
         delay_phase1:     Seconds between requests in Phase 1 (heavier pages)
         delay_phase2:     Seconds between requests in Phase 2 (lighter pages)
         headless:         Run Chrome without a visible window
-        resume:           Skip already-scraped items if output files exist
+        resume:           Skip already-scraped items if output files exist (an
+                          existing urls_csv means Phase 1 is skipped entirely)
 
     Returns:
         Wide-format player DataFrame (same as players_csv content)
 
     Example:
         import pandas as pd
-        from scrape_lnr_players import scrape_player_registry
+        from src.collection.scrape_lnr_players import scrape_player_registry
 
-        df_matches_list = pd.read_csv("data/matches.csv")
+        df_matches_list = pd.read_csv("data/processed/matches_list.csv")
         players_df = scrape_player_registry(df_matches_list)
     """
     # --- Phase 1 ---

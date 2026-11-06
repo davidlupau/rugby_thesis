@@ -29,8 +29,12 @@ delimiters and CRLF. Anything reading a spreadsheet-round-tripped CSV in
 this project must use encoding="utf-8-sig", sniff the delimiter, and strip
 the header cells (apply_callup_review_decisions.py does all three).
 
-Reads callup_name_bridge.csv (so run build_callup_name_bridge.py first).
-Does not feed the pipeline — this is a review aid.
+Reads callup_name_bridge.csv, player_callups.csv and players.csv (so run
+build_callup_name_bridge.py first). Not called by build_dataset.py: the
+pipeline only reads the queue after it has been reviewed by hand.
+
+WARNING: re-running this overwrites callup_review_queue.csv with an empty
+decision column, which discards the hand review.
 """
 import pandas as pd
 
@@ -43,6 +47,7 @@ REVIEW_CAUSES = (
 
 
 def export_callup_review_queue() -> pd.DataFrame:
+    """Build and save callup_review_queue.csv (see module docstring). Returns the queue."""
     bridge = load_dataset("processed", "callup_name_bridge.csv")
     callups = load_dataset("processed", "player_callups.csv")
     players = load_dataset("processed", "players.csv")

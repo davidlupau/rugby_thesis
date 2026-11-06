@@ -30,23 +30,15 @@ Sources (joined here):
         dropped_matches_log.csv) cannot get a congestion flag and are left
         at 0 on both sides, with a warning, rather than failing.
 
-MATCHDAY ID MISMATCH (discovered building this, not assumed): the two
-reference files disagree on the separator for the 2021-2022 matchday ids.
-european_cup_dates.csv uses "21_22_R1".."21_22_R9" (underscore); the column
-headers in european_cup_teams.csv use "21_22-R1".."21_22-R9" (hyphen) for
-that same season only -- every other season (22_23_R1 onward) already
-matches exactly between the two files. A literal string join would
-silently drop all nine 2021-2022 matchdays. _normalize_matchday_id() below
-collapses both spellings to one canonical form ("21_22_R1", ...) before
-joining, so this is transparent to the rest of the script.
+MATCHDAY IDS: the column headers in european_cup_teams.csv once spelled the
+2021-2022 ids with a hyphen ("21_22-R1") while european_cup_dates.csv used an
+underscore ("21_22_R1"), and a literal join would silently drop all nine
+matchdays. Both current files use the underscore; _normalize_matchday_id()
+below still collapses either spelling to one form before joining, as a guard.
 
-TEAM-NAME WHITESPACE (also discovered here): matches_list.csv has
-"Montpellier Hérault Rugby " (trailing space) on 5 playoff rows (round
-28/29/30, seasons 2021-2022, 2023-2024, 2025-2026), which does not match
-the clean "Montpellier Hérault Rugby" in european_cup_teams.csv. Team names
-are stripped on BOTH sides before joining -- not just on
-european_cup_teams.csv as originally scoped, since matches_list.csv turned
-out to have the same class of issue.
+TEAM-NAME WHITESPACE: team names are stripped on BOTH sides before joining.
+matches_list.csv once had "Montpellier Hérault Rugby " (trailing space) on 5
+playoff rows; the current file has none, but the strip stays as a guard.
 
 Logic
 -----
@@ -79,9 +71,7 @@ CONGESTION_WINDOW_DAYS = 7
 def _normalize_matchday_id(raw: str) -> str:
     """
     '21_22-R5' and '21_22_R5' (and anything with stray whitespace) all
-    collapse to '21_22_R5'. See MATCHDAY ID MISMATCH note in the module
-    docstring -- the two source files disagree on the separator for the
-    2021-2022 season only, everything else already matches.
+    collapse to '21_22_R5'. See MATCHDAY IDS in the module docstring.
     """
     s = str(raw).strip()
     m = re.match(r"^(\d{2}_\d{2})[-_]R(\d+)$", s)
@@ -182,6 +172,7 @@ def _is_congested(team: str, season: str, match_date, lookup: dict) -> int:
 
 
 def calculate_european_congestion() -> pd.DataFrame:
+    """Build and save european_congestion.csv (see module docstring). Returns the table."""
     matches = load_dataset("processed", "matches_list.csv")
     matches = matches.copy()
     matches["home_team"] = matches["home_team"].astype(str).str.strip()

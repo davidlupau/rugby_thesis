@@ -40,9 +40,8 @@ verified value-for-value against the running dataframe before being
 dropped; any disagreement stops the script rather than silently
 picking a side.
 
-Excluded on purpose (per the assembly brief): venue_overrides.csv,
-venue_correction_log.csv, data/reference/contextual_features.csv
-(orphaned mockup), and any *_raw.csv / *_incomplete.csv
+Excluded on purpose: venue_overrides.csv,
+venue_correction_log.csv, and any *_raw.csv / *_incomplete.csv
 / *_log.csv file.
 
 Read-only on every input. Writes data/final/top14_complete.csv only
@@ -57,8 +56,8 @@ not a score component.
 
 home_score, away_score, home_tries, and away_tries are KEPT (as of
 2026-10) as raw match-level data, not as features of the match they
-describe -- the ML phase will use them only to build rolling averages
-over a team's PREVIOUS matches (the same leakage-safe pattern already
+describe -- src/analysis/build_rolling_features.py uses them only to build
+rolling averages over a team's PREVIOUS matches (the same leakage-safe pattern already
 used for home_form/away_form). They must never be used as a feature
 of the current match itself.
 """
@@ -95,6 +94,7 @@ ALWAYS_ZERO_NAN_COLUMNS = [
 
 
 def stop(message):
+    """Print the failure and exit with an error, so no output file is written."""
     print(f"\nSTOPPED: {message}", file=sys.stderr)
     sys.exit(1)
 
@@ -138,6 +138,7 @@ def resolve_collisions(running, incoming, incoming_name):
 
 
 def assemble_final_dataset():
+    """Merge every feature file onto the spine, run the Step 3 checks, write the output if all pass."""
     print("=" * 90)
     print("STEP 1 -- Derive target variables on the spine")
     print("=" * 90)

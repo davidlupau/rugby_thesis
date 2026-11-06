@@ -30,8 +30,9 @@ drop_bad_rows()
 sanity_checks()
     Prints before/after row counts, drop counts, and dedup counts.
 
-Output: data/processed/matches_stats_raw.csv, matches_stats_final.csv,
-        dropped_matches_log.csv
+Writes player_urls.csv, players.csv and dropped_matches_log.csv in
+data/processed/. build_dataset.py saves the merged table as
+matches_stats_raw.csv and the cleaned one as matches_stats_final.csv.
 """
 import pandas as pd
 
@@ -40,6 +41,7 @@ from src.constants import SEASONS as TARGET_SEASONS
 
 
 def dedup_players():
+    """Dedup player_urls.csv and players.csv on player_id. Returns (players before, players after)."""
     print("\n" + "=" * 70)
     print("Deduplicating player URLs and players.csv")
     print("=" * 70)
@@ -94,6 +96,7 @@ def dedup_players():
 
 
 def build_merged_matches():
+    """Regular season + playoff stats, target seasons only, with season and round attached."""
     print("\n" + "=" * 70)
     print("Merging regular season + playoff stats")
     print("=" * 70)
@@ -129,6 +132,7 @@ def build_merged_matches():
 
 
 def drop_possession_columns(df):
+    """Remove home_possession and away_possession from df."""
     print("\n" + "=" * 70)
     print("Dropping unreliable general possession columns")
     print("=" * 70)
@@ -139,6 +143,7 @@ def drop_possession_columns(df):
 
 
 def drop_bad_rows(df):
+    """Apply Rules A and B, save dropped_matches_log.csv. Returns (kept rows, drop log)."""
     print("\n" + "=" * 70)
     print("Dropping rows with no real data")
     print("=" * 70)
@@ -169,6 +174,7 @@ def drop_bad_rows(df):
 
 
 def sanity_checks(rows_before_drop, final_df, dropped_log, players_before, players_after):
+    """Print row counts, drop counts and duplicate checks."""
     print("\n" + "=" * 70)
     print("Sanity checks")
     print("=" * 70)
