@@ -4,8 +4,7 @@ BSc thesis project studying the impact of contextual factors (travel, weather,
 international call-up absences, fixture congestion, league stakes) on Top 14
 rugby match outcomes, 2021-2022 through 2025-2026.
 
-**Status:** data pipeline built and verified; topic pending professor
-validation before the ML analysis stage begins.
+**Status:** complete. The data pipeline and the analysis are finished for the BSc thesis (submitted November 2026).
 
 ## Setup
 
@@ -62,6 +61,8 @@ python -m src.analysis.final_results
 python -m src.analysis.results_extras
 ```
 
+The final results tables and figures used in the thesis are tracked in results/tables and results/figures, so they can be read without rebuilding the dataset.
+
 ## Output
 
 `data/final/top14_complete.csv` — one row per match, with match statistics,
@@ -74,7 +75,7 @@ full column-by-column detail.
 
 Match and player statistics come from the public website of the Ligue Nationale de Rugby (top14.lnr.fr). Some player profiles are on prod2.lnr.fr. Only public pages were used, with no login. International call-up windows come from Wikipedia (licence CC BY SA). Weather data comes from the Open-Meteo API (licence CC BY 4.0, https://open-meteo.com/). The European cup dates were compiled manually from public sources.
 
-The LNR terms of use claim rights on the content of the site and limit reproduction to personal use. I contacted LNR by email on 27 December 2025 and again on 17 January 2026 (with a message through the contact form), and gave a deadline of 27 January 2026. I did not receive any answer. I then collected the data from public pages only, for non commercial academic work. The use was not explicitly authorised by LNR.
+The LNR terms of use claim rights on the content of the site and limit reproduction to personal use. I then collected the data from public pages only, for non commercial academic work.
 
 The scraped LNR data is not stored in this repository and is not redistributed. Only the reference files that I built myself are tracked in data/reference. Anyone who runs build_dataset.py collects the data directly from the source and must respect the LNR terms of use and robots.txt.
 
